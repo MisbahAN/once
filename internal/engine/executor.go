@@ -5,6 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/MisbahAN/once/internal/ledger"
@@ -82,6 +85,7 @@ func (e *Engine) Drive(ctx context.Context, worker, actionID string) (ledger.Sta
 	if !ok {
 		return a.State, fmt.Errorf("action %s: no adapter %q", a.ID, a.Adapter)
 	}
+	before := a
 	switch {
 	case a.State.Terminal():
 		return a.State, nil
@@ -93,7 +97,29 @@ func (e *Engine) Drive(ctx context.Context, worker, actionID string) (ledger.Sta
 	if errors.Is(err, ledger.ErrFenceLost) || errors.Is(err, ledger.ErrLeaseHeld) {
 		return a.State, nil // another worker owns it; not our error
 	}
+	if a.State != before.State {
+		e.event(ctx, a, worker, "%s %s → %s", label(before), before.State, a.State)
+	}
 	return a.State, err
+}
+
+// pairs prints a doc as sorted key=value pairs.
+func pairs(d ledger.Doc) string {
+	keys := slices.Sorted(maps.Keys(d))
+	out := make([]string, len(keys))
+	for i, k := range keys {
+		out[i] = fmt.Sprintf("%s=%v", k, d[k])
+	}
+	return strings.Join(out, " ")
+}
+
+// label names an action for people: its step, the fan-out item, and the call.
+func label(a ledger.Action) string {
+	name := a.StepID
+	if a.ItemKey != "" {
+		name += "[" + a.ItemKey + "]"
+	}
+	return fmt.Sprintf("%s %s.%s", name, a.Adapter, a.Operation)
 }
 
 // start runs a fresh action: win the fence, then execute and verify.
@@ -232,7 +258,7 @@ func (e *Engine) adapt(ctx context.Context, worker string, ad Adapter, a ledger.
 		return a, err
 	}
 	a = next
-	e.event(ctx, a, worker, "%s proposed %v; re-verifying", a.OnUnknown, overrides)
+	e.event(ctx, a, worker, "%s proposed %s; re-verifying", a.OnUnknown, pairs(overrides))
 	v := e.check(ctx, ad, a, p)
 	if v.Outcome == Verified {
 		return e.markVerified(ctx, worker, ad, a, p, v)
