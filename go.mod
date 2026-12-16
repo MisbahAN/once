@@ -2,7 +2,10 @@ module github.com/MisbahAN/once
 
 go 1.25.0
 
-require go.mongodb.org/mongo-driver/v2 v2.11.0
+require (
+	go.mongodb.org/mongo-driver/v2 v2.11.0
+	gopkg.in/yaml.v3 v3.0.1
+)
 
 require (
 	github.com/klauspost/compress v1.20.3 // indirect
