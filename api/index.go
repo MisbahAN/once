@@ -40,7 +40,6 @@ func handler() (http.Handler, error) {
 func Handler(w http.ResponseWriter, r *http.Request) {
 	h, err := handler()
 	if err != nil {
-		w.Header().Set("Content-Type", "application/json")
 		http.Error(w, `{"error":"service unavailable"}`, http.StatusServiceUnavailable)
 		return
 	}
