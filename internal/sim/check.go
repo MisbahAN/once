@@ -12,17 +12,19 @@ import (
 type checker struct {
 	mem   *ledger.Memory
 	lease time.Duration
+	wl    *workload
 }
 
-func newChecker(mem *ledger.Memory, lease time.Duration) *checker {
-	return &checker{mem: mem, lease: lease}
+func newChecker(mem *ledger.Memory, lease time.Duration, wl *workload) *checker {
+	return &checker{mem: mem, lease: lease, wl: wl}
 }
 
 // check runs after every step:
 //  1. each external write happens at most once per action;
 //  2. a write only lands from the worker holding a live lease on its action;
 //  3. no action's lease is ever granted to a second worker while the first is live;
-//  4. every completed campaign is fully verified, each write landed exactly once.
+//  4. every completed campaign is fully verified, each write landed exactly once,
+//     and the outside world shows the job done.
 func (c *checker) check(effects []effect) []string {
 	var v []string
 	idToWrites := map[string]int{}
@@ -38,16 +40,19 @@ func (c *checker) check(effects []effect) []string {
 	ctx := context.Background()
 	campaigns, _ := c.mem.Campaigns(ctx, "sim")
 	for _, camp := range campaigns {
+		if camp.Status == ledger.Done {
+			v = append(v, c.wl.checkDone(camp)...)
+		}
 		acts, _ := c.mem.Actions(ctx, camp.ID)
 		for _, a := range acts {
 			v = append(v, c.leaseOverlaps(a)...)
-			if a.State == ledger.Verified && a.Operation == "write" && idToWrites[a.ID] == 0 {
+			if a.State == ledger.Verified && c.wl.isWrite(a.Adapter, a.Operation) && idToWrites[a.ID] == 0 && a.Result["alreadyDeleted"] == nil && a.Result["alreadyMerged"] == nil {
 				v = append(v, fmt.Sprintf("%s verified but its write never landed", a.ID))
 			}
 			if camp.Status == ledger.Done && a.State != ledger.Verified {
 				v = append(v, fmt.Sprintf("campaign %s done but %s is %s", camp.ID, a.ID, a.State))
 			}
-			if camp.Status == ledger.Done && a.Operation == "write" && idToWrites[a.ID] != 1 {
+			if camp.Status == ledger.Done && c.wl.isWrite(a.Adapter, a.Operation) && idToWrites[a.ID] != 1 {
 				v = append(v, fmt.Sprintf("campaign %s done but %s landed %d times", camp.ID, a.ID, idToWrites[a.ID]))
 			}
 		}

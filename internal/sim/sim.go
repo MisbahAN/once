@@ -7,11 +7,11 @@ import (
 
 	"github.com/MisbahAN/once/internal/engine"
 	"github.com/MisbahAN/once/internal/ledger"
-	"github.com/MisbahAN/once/internal/playbook"
 )
 
 // Config shapes one run. Seeded runs derive it from the seed.
 type Config struct {
+	Workload   string // "kv" or "rotate"
 	Workers    int
 	Campaigns  int
 	Items      int // fan-out width per campaign
@@ -31,6 +31,7 @@ type Result struct {
 	Done       int // campaigns that finished fully verified
 	Halted     int // campaigns that failed cleanly (e.g. attempts exhausted)
 	Recovered  int // actions resumed by lookup after their writer died or erred
+	LateRepos  int // repos that started using the leaked key mid-run
 	Violations []string
 	TraceHash  uint64
 	Trace      string
@@ -39,7 +40,12 @@ type Result struct {
 // configFor draws a run's shape from its seed, so a seed alone reproduces it.
 func configFor(s *scheduler) Config {
 	scale := s.rng.Float64()
+	workload := "kv"
+	if s.rng.IntN(2) == 0 {
+		workload = "rotate"
+	}
 	return Config{
+		Workload:   workload,
 		Workers:    1 + s.rng.IntN(4),
 		Campaigns:  1 + s.rng.IntN(3),
 		Items:      s.rng.IntN(4),
@@ -68,23 +74,28 @@ func Run(seed uint64) Result {
 	return run(seed, s, tr, cfg, nil)
 }
 
-// lookupOverride lets a test break Lookup to prove the checker catches duplicates.
-type lookupOverride func(engine.Adapter) engine.Adapter
-
-func run(seed uint64, s *scheduler, tr *trace, cfg Config, breakLookup lookupOverride) Result {
+// run simulates one seed; tweak, if set, may break the workload to prove the checker notices.
+func run(seed uint64, s *scheduler, tr *trace, cfg Config, tweak func(*workload)) Result {
 	ctx := context.Background()
 	res := Result{Seed: seed, Config: cfg}
 	faults := cfg.Faults
 	mem := ledger.NewMemory(s.Now)
 	var effects []effect
-	var inner engine.Adapter = &kv{idToKey: map[string]string{}}
-	if breakLookup != nil {
-		inner = breakLookup(inner)
+	wl := kvWorkload(cfg)
+	if cfg.Workload == "rotate" {
+		wl = rotateWorkload(s)
+	}
+	if tweak != nil {
+		tweak(wl)
+	}
+	adapters := map[string]engine.Adapter{}
+	for name, inner := range wl.adapters {
+		adapters[name] = adapter{Adapter: inner, s: s, ledger: mem, faults: &faults, lease: cfg.Lease, effects: &effects, isWrite: wl.isWrite}
 	}
 	e := &engine.Engine{
 		Store:     store{Store: mem, s: s},
-		Adapters:  map[string]engine.Adapter{"kv": adapter{Adapter: inner, s: s, ledger: mem, faults: &faults, lease: cfg.Lease, effects: &effects, isWrite: func(op string) bool { return op == "write" }}},
-		Playbooks: map[string]*playbook.Playbook{"kv": mustPlaybook(kvPlaybook)},
+		Adapters:  adapters,
+		Playbooks: wl.playbooks,
 		Now:       s.Now,
 		Lease:     cfg.Lease,
 		Crash: func(p engine.Point, ad, op string) {
@@ -95,14 +106,9 @@ func run(seed uint64, s *scheduler, tr *trace, cfg Config, breakLookup lookupOve
 		},
 	}
 	var ids []string
-	for i := range cfg.Campaigns {
-		items := make([]any, cfg.Items)
-		for j := range items {
-			items[j] = fmt.Sprintf("repo%d", j)
-		}
-		id := fmt.Sprintf("c%d", i)
-		ids = append(ids, id)
-		if err := mem.CreateCampaign(ctx, ledger.Campaign{ID: id, Sandbox: "sim", Playbook: "kv", Trigger: ledger.Doc{"items": items}}); err != nil {
+	for _, c := range wl.campaigns {
+		ids = append(ids, c.ID)
+		if err := mem.CreateCampaign(ctx, c); err != nil {
 			panic(err)
 		}
 	}
@@ -133,7 +139,7 @@ func run(seed uint64, s *scheduler, tr *trace, cfg Config, breakLookup lookupOve
 		}
 	}()
 
-	checker := newChecker(mem, cfg.Lease)
+	checker := newChecker(mem, cfg.Lease, wl)
 	for res.Steps = 0; res.Steps < cfg.MaxSteps; res.Steps++ {
 		if res.Steps == cfg.FaultSteps {
 			faults = Faults{}
@@ -152,6 +158,9 @@ func run(seed uint64, s *scheduler, tr *trace, cfg Config, breakLookup lookupOve
 			}
 			spawn()
 			continue
+		}
+		if faults != (Faults{}) {
+			wl.chaos(s, mem)
 		}
 		w := pick(s, workers)
 		if w == nil { // everyone idle: let time pass so leases expire
@@ -179,6 +188,7 @@ func run(seed uint64, s *scheduler, tr *trace, cfg Config, breakLookup lookupOve
 		res.Violations = checker.final(ids, effects)
 	}
 	res.Writes = len(effects)
+	res.LateRepos = wl.chaosRuns
 	for _, id := range ids {
 		c, _ := mem.Campaign(ctx, id)
 		switch c.Status {
