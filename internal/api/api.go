@@ -57,6 +57,7 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"ok": "true"})
 	})
+	mux.HandleFunc("GET /api/playbooks/{name}", s.getPlaybook)
 	mux.HandleFunc("GET /api/sandbox", s.sandboxed(s.getSandbox))
 	mux.HandleFunc("POST /api/sandbox/reset", s.sandboxed(s.resetSandbox))
 	mux.HandleFunc("GET /api/campaigns", s.sandboxed(s.listCampaigns))

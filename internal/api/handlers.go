@@ -18,6 +18,21 @@ import (
 	"github.com/MisbahAN/once/internal/world"
 )
 
+// getPlaybook returns a playbook's steps in run order, for drawing its DAG.
+func (s *server) getPlaybook(w http.ResponseWriter, r *http.Request) {
+	pb, ok := s.Playbooks[r.PathValue("name")]
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "no such playbook"})
+		return
+	}
+	steps := make([]any, 0, len(pb.Steps))
+	for _, id := range pb.Order() {
+		st := pb.Step(id)
+		steps = append(steps, map[string]any{"id": st.ID, "adapter": st.Adapter, "operation": st.Operation, "dependsOn": st.DependsOn, "fanOut": st.FanOut != nil})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"name": pb.Name, "steps": steps})
+}
+
 func (s *server) getSandbox(w http.ResponseWriter, r *http.Request, sb string) error {
 	wd, err := s.Worlds.Load(r.Context(), sb)
 	if err != nil {

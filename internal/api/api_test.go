@@ -270,3 +270,21 @@ func TestNaiveEndpoint(t *testing.T) {
 		t.Fatalf("naive result %+v", res)
 	}
 }
+
+func TestPlaybookEndpoint(t *testing.T) {
+	e := newEnv(t)
+	var pb struct {
+		Name  string
+		Steps []struct {
+			ID        string
+			DependsOn []string
+			FanOut    bool
+		}
+	}
+	if code := e.do(e.visitor(), "GET", "/api/playbooks/rotate", nil, &pb); code != http.StatusOK || len(pb.Steps) != 7 || pb.Steps[0].ID != "discover" {
+		t.Fatalf("playbook %d %+v", code, pb)
+	}
+	if code := e.do(e.visitor(), "GET", "/api/playbooks/nope", nil, nil); code != http.StatusNotFound {
+		t.Fatalf("missing playbook: %d", code)
+	}
+}
