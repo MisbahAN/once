@@ -1,13 +1,146 @@
 [
   {
-    "key": "28a0f28fa65bf360",
-    "task": "ci_mapping",
-    "prompt": "A CI check expected the run's result in the field \"status\", but the run no longer has it.\nRun: {\"completed\":true,\"conclusion\":\"success\",\"head\":\"recovery/act_fc3acb1fd324\",\"id\":\"run-1\"}\nWhich field of the run now holds the result?",
+    "key": "0f6af6150f352439",
+    "task": "retro",
+    "prompt": "Campaign camp_demo ended done. Ledger facts, one per action:\n[{\"action\":\"act_018dd94f9621\",\"step\":\"revoke_key\",\"state\":\"verified\",\"attempts\":1,\"recovered\":true,\"adapted\":false,\"reason\":\"verified independently\"},{\"action\":\"act_07bd6cc1125d\",\"step\":\"update_secret\",\"item\":\"web\",\"state\":\"verified\",\"attempts\":1,\"recovered\":false,\"adapted\":false,\"reason\":\"verified independently\"},{\"action\":\"act_15e762f109a3\",\"step\":\"update_secret\",\"item\":\"worker\",\"state\":\"verified\",\"attempts\":1,\"recovered\":false,\"adapted\":false,\"reason\":\"verified independently\"},{\"action\":\"act_40a0ef0555de\",\"step\":\"discover\",\"state\":\"verified\",\"attempts\":1,\"recovered\":false,\"adapted\":false,\"reason\":\"verified independently\"},{\"action\":\"act_a352db0bd6eb\",\"step\":\"create_key\",\"state\":\"verified\",\"attempts\":1,\"recovered\":false,\"adapted\":false,\"reason\":\"verified independently\"},{\"action\":\"act_b4bec828c553\",\"step\":\"rediscover\",\"state\":\"verified\",\"attempts\":1,\"recovered\":false,\"adapted\":false,\"reason\":\"verified independently\"},{\"action\":\"act_d799f2f22f2d\",\"step\":\"update_secret\",\"item\":\"api\",\"state\":\"verified\",\"attempts\":1,\"recovered\":false,\"adapted\":false,\"reason\":\"verified independently\"},{\"action\":\"act_f8d24b5bc4ab\",\"step\":\"notify\",\"state\":\"verified\",\"attempts\":1,\"recovered\":false,\"adapted\":false,\"reason\":\"verified independently\"}]\nWrite the retro: what happened, what went wrong, and how it recovered.",
     "output": {
-      "field": "conclusion",
-      "reason": "\"conclusion\" holds the run's outcome (\"success\"), while \"completed\" is only a true/false flag showing the run has finished."
+      "claims": [
+        {
+          "actions": [
+            "act_40a0ef0555de",
+            "act_a352db0bd6eb",
+            "act_07bd6cc1125d",
+            "act_15e762f109a3",
+            "act_d799f2f22f2d",
+            "act_b4bec828c553",
+            "act_018dd94f9621",
+            "act_f8d24b5bc4ab"
+          ],
+          "kind": "verified",
+          "text": "All 8 actions (discover, create_key, update_secret for web/worker/api, rediscover, revoke_key, notify) reached verified, each verified independently."
+        },
+        {
+          "actions": [
+            "act_018dd94f9621"
+          ],
+          "kind": "recovered",
+          "text": "revoke_key was recovered and then verified independently in a single attempt."
+        },
+        {
+          "actions": [
+            "act_018dd94f9621"
+          ],
+          "kind": "other",
+          "text": "The ledger does not record what caused revoke_key to need recovery."
+        },
+        {
+          "actions": [
+            "act_40a0ef0555de",
+            "act_a352db0bd6eb",
+            "act_07bd6cc1125d",
+            "act_15e762f109a3",
+            "act_d799f2f22f2d",
+            "act_b4bec828c553",
+            "act_018dd94f9621",
+            "act_f8d24b5bc4ab"
+          ],
+          "kind": "other",
+          "text": "No action was retried: every action shows attempts = 1."
+        },
+        {
+          "actions": [
+            "act_40a0ef0555de",
+            "act_a352db0bd6eb",
+            "act_07bd6cc1125d",
+            "act_15e762f109a3",
+            "act_d799f2f22f2d",
+            "act_b4bec828c553",
+            "act_018dd94f9621",
+            "act_f8d24b5bc4ab"
+          ],
+          "kind": "other",
+          "text": "No action was adapted."
+        }
+      ],
+      "summary": "Campaign camp_demo ended done with all 8 actions verified independently, each in a single attempt. Only revoke_key needed recovery, and it was verified without a retry; the ledger does not record what caused it."
     },
     "model": "claude-opus-5-5",
-    "recordedAt": "2026-12-16T08:33:17Z"
+    "recordedAt": "2026-12-16T08:38:25.023749Z"
+  },
+  {
+    "key": "28a0f28fa65bf360",
+    "task": "ci_mapping",
+    "prompt": "A CI check expected the run's result in the field \"status\", but the run no longer has it.\nRun: {\"completed\":true,\"conclusion\":\"success\",\"head\":\"recovery/act_d6ae70cb0e4f\",\"id\":\"run-1\"}\nWhich field of the run now holds the result?",
+    "output": {
+      "field": "conclusion",
+      "reason": "\"conclusion\" holds the result value \"success\", while \"completed\" only shows that the run has finished."
+    },
+    "model": "claude-opus-5-5",
+    "recordedAt": "2026-12-16T08:38:28.109255Z"
+  },
+  {
+    "key": "7f8321c03eb20e67",
+    "task": "retro",
+    "prompt": "Campaign camp_demo ended done. Ledger facts, one per action:\n[{\"action\":\"act_54c1376d31aa\",\"step\":\"recall\",\"state\":\"verified\",\"attempts\":1,\"recovered\":false,\"adapted\":false,\"reason\":\"verified independently\"},{\"action\":\"act_732790a354b7\",\"step\":\"check_ci\",\"state\":\"verified\",\"attempts\":1,\"recovered\":false,\"adapted\":true,\"reason\":\"verified independently\"},{\"action\":\"act_7446e3e94dc8\",\"step\":\"promote\",\"state\":\"verified\",\"attempts\":1,\"recovered\":false,\"adapted\":false,\"reason\":\"verified independently\"},{\"action\":\"act_77b47af5c2c1\",\"step\":\"merge\",\"state\":\"verified\",\"attempts\":1,\"recovered\":false,\"adapted\":false,\"reason\":\"verified independently\"},{\"action\":\"act_8ca655a60723\",\"step\":\"draft\",\"state\":\"verified\",\"attempts\":1,\"recovered\":false,\"adapted\":false,\"reason\":\"verified independently\"},{\"action\":\"act_c3676ca5bc8c\",\"step\":\"wait_ci\",\"state\":\"verified\",\"attempts\":1,\"recovered\":true,\"adapted\":false,\"reason\":\"verified independently\"},{\"action\":\"act_d6ae70cb0e4f\",\"step\":\"open_pr\",\"state\":\"verified\",\"attempts\":1,\"recovered\":false,\"adapted\":false,\"reason\":\"verified independently\"}]\nWrite the retro: what happened, what went wrong, and how it recovered.",
+    "output": {
+      "claims": [
+        {
+          "actions": [
+            "act_54c1376d31aa",
+            "act_8ca655a60723",
+            "act_d6ae70cb0e4f",
+            "act_732790a354b7",
+            "act_c3676ca5bc8c",
+            "act_77b47af5c2c1",
+            "act_7446e3e94dc8"
+          ],
+          "kind": "verified",
+          "text": "All seven actions (recall, draft, open_pr, check_ci, wait_ci, merge, promote) ended in state verified, with reason 'verified independently'."
+        },
+        {
+          "actions": [
+            "act_c3676ca5bc8c"
+          ],
+          "kind": "recovered",
+          "text": "The wait_ci action was marked recovered and still finished verified on its one recorded attempt. The ledger doesn't record what went wrong before the recovery."
+        },
+        {
+          "actions": [
+            "act_732790a354b7"
+          ],
+          "kind": "adapted",
+          "text": "The check_ci action was marked adapted and finished verified on its one attempt. The ledger doesn't record what was changed or why."
+        },
+        {
+          "actions": [
+            "act_54c1376d31aa",
+            "act_8ca655a60723",
+            "act_d6ae70cb0e4f",
+            "act_732790a354b7",
+            "act_c3676ca5bc8c",
+            "act_77b47af5c2c1",
+            "act_7446e3e94dc8"
+          ],
+          "kind": "other",
+          "text": "No action was retried: every action shows exactly one attempt."
+        },
+        {
+          "actions": [
+            "act_54c1376d31aa",
+            "act_8ca655a60723",
+            "act_d6ae70cb0e4f",
+            "act_732790a354b7",
+            "act_c3676ca5bc8c",
+            "act_77b47af5c2c1",
+            "act_7446e3e94dc8"
+          ],
+          "kind": "other",
+          "text": "None of the actions ended in a failed state."
+        }
+      ],
+      "summary": "Campaign camp_demo finished done, and all seven actions reached verified, each checked independently. One action (wait_ci) needed recovery and one (check_ci) was adapted, but the ledger doesn't say what caused either."
+    },
+    "model": "claude-opus-5-5",
+    "recordedAt": "2026-12-16T08:38:36.100289Z"
   }
 ]
