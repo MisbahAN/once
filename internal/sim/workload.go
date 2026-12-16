@@ -3,7 +3,6 @@ package sim
 import (
 	"context"
 	"fmt"
-	"slices"
 
 	"github.com/MisbahAN/once/internal/engine"
 	"github.com/MisbahAN/once/internal/ledger"
@@ -84,40 +83,8 @@ func rotateWorkload(s *scheduler) *workload {
 			if err != nil {
 				return []string{err.Error()}
 			}
-			return rotatedProblems(w)
+			return w.RotationProblems()
 		},
 	}
 	return wl
-}
-
-// rotatedProblems checks a finished rotation in the world itself.
-func rotatedProblems(w *world.World) []string {
-	var v []string
-	var active []*world.Key
-	for _, u := range w.Users {
-		if u.Name == world.LeakedUser {
-			active = u.ActiveKeys()
-		}
-	}
-	if len(active) != 1 || active[0].ID == world.LeakedKeyID {
-		return []string{fmt.Sprintf("rotation done but %d active keys", len(active))}
-	}
-	if left := w.Consumers(world.SecretName, world.LeakedKeyID); len(left) > 0 {
-		v = append(v, fmt.Sprintf("rotation done but %v still use the leaked key", left))
-	}
-	moved := w.Consumers(world.SecretName, active[0].ID)
-	for _, r := range w.Repos {
-		if slices.Contains(moved, r.Name) {
-			continue
-		}
-		for _, sec := range r.Secrets {
-			if sec.Name == world.SecretName {
-				v = append(v, fmt.Sprintf("rotation done but %s holds neither key", r.Name))
-			}
-		}
-	}
-	if len(w.Mailbox) != 1 {
-		v = append(v, fmt.Sprintf("rotation done but %d mails sent", len(w.Mailbox)))
-	}
-	return v
 }

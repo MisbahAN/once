@@ -2,6 +2,7 @@ package world
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/MisbahAN/once/internal/ledger"
@@ -55,4 +56,31 @@ func (w *World) AddLateConsumer(now time.Time) string {
 	r.SetSecret(SecretName, LeakedKeyID, "", now)
 	w.Repos = append(w.Repos, r)
 	return name
+}
+
+// RotationProblems lists what is wrong with the world after a rotation that
+// claims to be done: it should hold exactly one new key, used by every consumer, and one mail.
+func (w *World) RotationProblems() []string {
+	var problems []string
+	var active []*Key
+	if u := w.user(LeakedUser); u != nil {
+		active = u.ActiveKeys()
+	}
+	if len(active) != 1 || active[0].ID == LeakedKeyID {
+		return []string{fmt.Sprintf("%d active keys for %s, want exactly one new key", len(active), LeakedUser)}
+	}
+	left := w.Consumers(SecretName, LeakedKeyID)
+	if len(left) > 0 {
+		problems = append(problems, fmt.Sprintf("%v still use the leaked key", left))
+	}
+	moved := w.Consumers(SecretName, active[0].ID)
+	for _, r := range w.Repos {
+		if r.secret(SecretName) != nil && !slices.Contains(moved, r.Name) && !slices.Contains(left, r.Name) {
+			problems = append(problems, fmt.Sprintf("%s holds neither key", r.Name))
+		}
+	}
+	if len(w.Mailbox) != 1 {
+		problems = append(problems, fmt.Sprintf("%d mails sent, want one", len(w.Mailbox)))
+	}
+	return problems
 }
