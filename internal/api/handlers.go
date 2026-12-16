@@ -219,11 +219,8 @@ func advance(ctx context.Context, e *engine.Engine, worker, id string) (driven i
 	return p.Driven, nil, err
 }
 
-// killPoints is where "Kill worker" strikes: after the write lands, before the receipt is saved.
-var killPoints = map[string]string{
-	"rotate": "sent_before_receipt:github:update_secret",
-	"fix":    "sent_before_receipt:github:open_pr",
-}
+// killPoint is where "Kill worker" strikes: the next write lands, then the worker dies before saving the receipt.
+const killPoint = string(engine.SentBeforeReceipt)
 
 func (s *server) chaos(w http.ResponseWriter, r *http.Request, sb string, c ledger.Campaign) error {
 	var body struct {
@@ -239,7 +236,7 @@ func (s *server) chaos(w http.ResponseWriter, r *http.Request, sb string, c ledg
 	var err error
 	switch body.Kind {
 	case "kill_worker":
-		err = s.Ledger.SetChaos(ctx, c.ID, ledger.Chaos{CrashAt: killPoints[c.Playbook]})
+		err = s.Ledger.SetChaos(ctx, c.ID, ledger.Chaos{CrashAt: killPoint})
 	case "rename_field":
 		err = s.Worlds.Update(ctx, sb, func(wd *world.World) error { wd.RenameCIField("conclusion"); return nil })
 	case "late_repo":
@@ -261,7 +258,11 @@ func (s *server) retro(w http.ResponseWriter, r *http.Request, _ string, c ledge
 	if c.Status == ledger.Running {
 		return fail(http.StatusConflict, "the retro is written when the campaign finishes")
 	}
-	rt, err := retro.Write(r.Context(), s.Ledger, s.Model, c.ID)
+	pb, ok := s.Playbooks[c.Playbook]
+	if !ok {
+		return fmt.Errorf("campaign %s: no playbook %q", c.ID, c.Playbook)
+	}
+	rt, err := retro.Write(r.Context(), s.Ledger, s.Model, c.ID, pb.Order())
 	if err != nil {
 		return err
 	}
