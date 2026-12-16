@@ -17,6 +17,8 @@ type View = { campaign: Campaign; actions: Action[] | null; events: Event[] };
 
 const tickEvery = 1000;
 
+const key = (e: Event) => `${e.at}|${e.worker}|${e.text}`;
+
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 // useCampaign drives one visitor campaign: the browser is the clock, the ledger is the truth.
@@ -48,7 +50,11 @@ export function useCampaign(playbook: Playbook) {
     const last = v.events[v.events.length - 1];
     if (last) {
       since.current = Date.parse(last.at);
-      setEvents((old) => [...old, ...v.events]);
+      // Overlapping polls can return the same event twice; keep one.
+      setEvents((old) => {
+        const seen = new Set(old.map(key));
+        return [...old, ...v.events.filter((e) => !seen.has(key(e)))];
+      });
     }
     const s = await call<{ world: World }>("GET", "/api/sandbox");
     setWorld(s.world);
