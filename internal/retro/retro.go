@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"sort"
 
 	"github.com/MisbahAN/once/internal/ledger"
@@ -21,9 +22,10 @@ type Fact struct {
 	Item      string       `json:"item,omitempty"`
 	Reached   ledger.State `json:"state"`
 	Attempts  int          `json:"attempts"`
-	Recovered bool         `json:"recovered"` // another worker took over after a lease expired
-	Adapted   bool         `json:"adapted"`   // a resolver's proposal was applied before Verify
-	Reason    string       `json:"reason"`    // why it reached its state
+	Recovered bool         `json:"recovered"`        // another worker took over an in-flight write after its holder died
+	Adapted   bool         `json:"adapted"`          // a resolver's proposal was applied before Verify
+	Moves     []string     `json:"moves"`            // why each state change happened, in order
+	Change    ledger.Doc   `json:"change,omitempty"` // what a resolver's proposal changed
 }
 
 // Claim is one sentence from the model and the verdict code reached on it.
@@ -47,24 +49,49 @@ type Retro struct {
 }
 
 // Facts reads a campaign's actions from the ledger in step order.
-func Facts(ctx context.Context, store ledger.Store, campaignID string) ([]Fact, error) {
+func Facts(ctx context.Context, store ledger.Store, campaignID string, steps []string) ([]Fact, error) {
 	acts, err := store.Actions(ctx, campaignID)
 	if err != nil {
 		return nil, err
 	}
+	// Playbook order, not IDs, so the same run shape gives the same prompt in any campaign.
+	stepToIndex := map[string]int{}
+	for i, id := range steps {
+		stepToIndex[id] = i
+	}
+	sort.SliceStable(acts, func(i, j int) bool {
+		a, b := acts[i], acts[j]
+		if a.StepID != b.StepID {
+			return stepToIndex[a.StepID] < stepToIndex[b.StepID]
+		}
+		return a.ItemKey < b.ItemKey
+	})
 	facts := make([]Fact, 0, len(acts))
 	for _, a := range acts {
-		f := Fact{Action: a.ID, Step: a.StepID, Item: a.ItemKey, Reached: a.State, Attempts: a.Attempts, Adapted: a.Adaptation != nil}
+		f := Fact{Action: a.ID, Step: a.StepID, Item: a.ItemKey, Reached: a.State, Attempts: a.Attempts, Adapted: a.Adaptation != nil, Change: change(a.Adaptation)}
 		for _, m := range a.History {
-			if m.From == m.To {
-				f.Recovered = true
+			if m.From == m.To && (m.From == ledger.Sent || m.From == ledger.Receipt) {
+				f.Recovered = true // took over an in-flight write; claiming an unknown is a scheduled re-check
 			}
-			f.Reason = m.Reason
+			f.Moves = append(f.Moves, m.Reason)
 		}
 		facts = append(facts, f)
 	}
-	sort.SliceStable(facts, func(i, j int) bool { return facts[i].Action < facts[j].Action })
 	return facts, nil
+}
+
+// change is what an adaptation set, without who proposed it, so live and replayed runs read the same.
+func change(adaptation ledger.Doc) ledger.Doc {
+	if adaptation == nil {
+		return nil
+	}
+	out := ledger.Doc{}
+	for k, v := range adaptation {
+		if k != "proposedBy" {
+			out[k] = v
+		}
+	}
+	return out
 }
 
 var schema = map[string]any{
@@ -89,40 +116,67 @@ var schema = map[string]any{
 	"additionalProperties": false,
 }
 
-const system = "You write short incident retros from ledger facts. Every claim must cite the action IDs that prove it. Claim nothing the facts do not show."
+const system = "You write short incident retros from ledger facts. Every claim must cite the actions (a1, a2, ...) that prove it. Claim nothing the facts do not show."
 
-// Request is the model request for a campaign's facts.
-func Request(campaignID string, status ledger.CampaignStatus, facts []Fact) model.Request {
-	data, _ := json.Marshal(facts)
+// Request is the model request for a campaign's facts. Actions are cited by
+// position (a1, a2, ...), so one recorded answer fits every campaign with the same shape.
+func Request(status ledger.CampaignStatus, facts []Fact) model.Request {
+	aliased := make([]Fact, len(facts))
+	for i, f := range facts {
+		f.Action = alias(i)
+		aliased[i] = f
+	}
+	data, _ := json.Marshal(aliased)
 	return model.Request{
 		Task:   "retro",
 		System: system,
-		Prompt: fmt.Sprintf("Campaign %s ended %s. Ledger facts, one per action:\n%s\nWrite the retro: what happened, what went wrong, and how it recovered.", campaignID, status, data),
+		Prompt: fmt.Sprintf("The campaign ended %s. Ledger facts, one per action:\n%s\nWrite the retro: what happened, what went wrong, and how it recovered.", status, data),
 		Schema: schema,
 	}
 }
 
+func alias(i int) string { return fmt.Sprintf("a%d", i+1) }
+
+var aliasRef = regexp.MustCompile(`\ba[0-9]+\b`)
+
 // Write builds the retro. Without a model answer it still returns the facts.
-func Write(ctx context.Context, store ledger.Store, client model.Client, campaignID string) (Retro, error) {
+func Write(ctx context.Context, store ledger.Store, client model.Client, campaignID string, steps []string) (Retro, error) {
 	c, err := store.Campaign(ctx, campaignID)
 	if err != nil {
 		return Retro{}, err
 	}
-	facts, err := Facts(ctx, store, campaignID)
+	facts, err := Facts(ctx, store, campaignID, steps)
 	if err != nil {
 		return Retro{}, err
 	}
 	r := Retro{Campaign: campaignID, Status: c.Status, Facts: facts, Claims: []Claim{}}
-	resp, err := client.Complete(ctx, Request(campaignID, c.Status, facts))
-	if errors.Is(err, model.ErrNoRecording) || errors.Is(err, model.ErrCapReached) {
-		r.Note = "No model retro for this run: " + err.Error() + ". The facts above come straight from the ledger."
+	resp, err := client.Complete(ctx, Request(c.Status, facts))
+	if errors.Is(err, model.ErrNoRecording) {
+		r.Note = "No recorded model retro matches this exact run, so here are the ledger's facts without a summary."
+		return r, nil
+	}
+	if errors.Is(err, model.ErrCapReached) {
+		r.Note = "Today's model budget is used up, so here are the ledger's facts without a summary."
 		return r, nil
 	}
 	if err != nil {
 		return Retro{}, err
 	}
-	r.Summary, _ = resp.Output["summary"].(string)
+	summary, _ := resp.Output["summary"].(string)
 	r.Source = resp.Source
+	aliasToID := map[string]string{}
+	for i, f := range facts {
+		aliasToID[alias(i)] = f.Action
+	}
+	unalias := func(text string) string {
+		return aliasRef.ReplaceAllStringFunc(text, func(a string) string {
+			if id, ok := aliasToID[a]; ok {
+				return id
+			}
+			return a
+		})
+	}
+	r.Summary = unalias(summary)
 	raw, _ := resp.Output["claims"].([]any)
 	for _, item := range raw {
 		m, _ := item.(map[string]any)
@@ -130,12 +184,15 @@ func Write(ctx context.Context, store ledger.Store, client model.Client, campaig
 		kind, _ := m["kind"].(string)
 		var ids []string
 		cited, _ := m["actions"].([]any)
-		for _, id := range cited {
-			if s, ok := id.(string); ok {
-				ids = append(ids, s)
+		for _, c := range cited {
+			if ref, ok := c.(string); ok {
+				if id, ok := aliasToID[ref]; ok {
+					ref = id
+				}
+				ids = append(ids, ref)
 			}
 		}
-		r.Claims = append(r.Claims, Check(Claim{Text: text, Kind: kind, Actions: ids}, facts))
+		r.Claims = append(r.Claims, Check(Claim{Text: unalias(text), Kind: kind, Actions: ids}, facts))
 	}
 	return r, nil
 }

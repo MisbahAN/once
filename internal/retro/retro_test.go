@@ -80,7 +80,7 @@ func campaign(t *testing.T) ledger.Store {
 func TestWrite(t *testing.T) {
 	ctx := context.Background()
 	s := campaign(t)
-	fs, err := Facts(ctx, s, "camp_1")
+	fs, err := Facts(ctx, s, "camp_1", nil)
 	if err != nil || len(fs) != 1 || !fs[0].Recovered || fs[0].Reached != ledger.Sent {
 		t.Fatalf("facts %+v %v", fs, err)
 	}
@@ -88,21 +88,27 @@ func TestWrite(t *testing.T) {
 	r, err := Write(ctx, s, canned{out: ledger.Doc{"summary": "s", "claims": []any{
 		map[string]any{"text": "w2 recovered the key after a crash", "kind": "recovered", "actions": []any{id}},
 		map[string]any{"text": "the key was verified", "kind": "verified", "actions": []any{id}},
-	}}}, "camp_1")
+	}}}, "camp_1", nil)
 	if err != nil || r.Summary != "s" || r.Source != model.Recorded || len(r.Claims) != 2 {
 		t.Fatalf("retro %+v %v", r, err)
 	}
 	if !r.Claims[0].Supported || r.Claims[1].Supported {
 		t.Fatalf("claims %+v", r.Claims)
 	}
-	r, err = Write(ctx, s, canned{err: model.ErrNoRecording}, "camp_1")
+	r, err = Write(ctx, s, canned{out: ledger.Doc{"summary": "s", "claims": []any{
+		map[string]any{"text": "a1 recovered", "kind": "recovered", "actions": []any{"a1"}},
+	}}}, "camp_1", nil)
+	if err != nil || !r.Claims[0].Supported || r.Claims[0].Actions[0] != id || r.Claims[0].Text != id+" recovered" {
+		t.Fatalf("alias a1 not mapped to %s: %+v %v", id, r.Claims, err)
+	}
+	r, err = Write(ctx, s, canned{err: model.ErrNoRecording}, "camp_1", nil)
 	if err != nil || r.Note == "" || len(r.Facts) != 1 {
 		t.Fatalf("no recording: %+v %v", r, err)
 	}
-	if _, err := Write(ctx, s, canned{err: errors.New("boom")}, "camp_1"); err == nil {
+	if _, err := Write(ctx, s, canned{err: errors.New("boom")}, "camp_1", nil); err == nil {
 		t.Fatal("model error swallowed")
 	}
-	if _, err := Write(ctx, s, canned{}, "camp_nope"); err == nil {
+	if _, err := Write(ctx, s, canned{}, "camp_nope", nil); err == nil {
 		t.Fatal("missing campaign accepted")
 	}
 }

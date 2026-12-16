@@ -1,4 +1,4 @@
-.PHONY: check go-check lint test cover sim mongo record
+.PHONY: check go-check lint test cover sim mongo record trace
 
 check: go-check
 
@@ -22,3 +22,6 @@ mongo:
 # Re-records model answers through the signed-in claude CLI; the site replays them for free.
 record:
 	go run ./cmd/record
+
+trace:
+	go run ./cmd/trace

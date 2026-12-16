@@ -45,7 +45,7 @@ const (
 	sandboxesPerHour    = 20
 	campaignsPerSandbox = 20
 	runningPerSandbox   = 2
-	tickBudget          = 4
+	tickBudget          = 1 // one action per tick, so a visitor can watch and interfere
 )
 
 type server struct{ Config }
