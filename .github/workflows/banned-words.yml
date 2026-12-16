@@ -1,0 +1,32 @@
+name: banned-words
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Reject banned words in files, commits, branch, title and body
+        env:
+          BANNED_WORDS: ${{ secrets.BANNED_WORDS }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BRANCH: ${{ github.head_ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ -z "$BANNED_WORDS" ]; then echo "::error::BANNED_WORDS secret is not set"; exit 1; fi
+          found=0
+          for w in $BANNED_WORDS; do
+            if git grep -Iiq -- "$w" "$HEAD_SHA" || git ls-files | grep -iq -- "$w"; then found=1; fi
+            if { git log --format=%B "$BASE_SHA..$HEAD_SHA"; printf '%s\n%s\n%s\n' "$PR_TITLE" "$PR_BODY" "$BRANCH"; } | grep -iq -- "$w"; then found=1; fi
+          done
+          if [ "$found" = 1 ]; then echo "::error::A banned word was found. Remove it."; exit 1; fi

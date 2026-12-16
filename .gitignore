@@ -1,0 +1,12 @@
+.DS_Store
+.env
+.env.local
+.env*.local
+CLAUDE.local.md
+.notes/
+.vercel/
+node_modules/
+web/dist/
+coverage.out
+*.test
+/bin/
