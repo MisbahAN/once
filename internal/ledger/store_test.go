@@ -3,10 +3,13 @@ package ledger
 import (
 	"context"
 	"errors"
+	"reflect"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/MisbahAN/once/internal/mongotest"
 )
 
 // fakeClock is a settable clock shared by a store and its test.
@@ -102,9 +105,13 @@ func testFencedOnState(t *testing.T, s Store, _ *fakeClock) {
 	if _, err := s.Transition(ctx, a.ID, Intended, Sent, Patch{Worker: "w2", Lease: time.Second}); !errors.Is(err, ErrFenceLost) {
 		t.Fatalf("stale move: got %v, want ErrFenceLost", err)
 	}
-	got = mustMove(t, s, a.ID, Sent, Receipt, Patch{Worker: "w1", Result: Doc{"keyId": "AKIA1"}})
-	if got.Result["keyId"] != "AKIA1" || len(got.History) != 2 {
-		t.Fatalf("patch not applied: %+v", got)
+	result := Doc{"keyId": "AKIA1", "n": 2, "repos": []any{"api", Doc{"name": "web"}}}
+	got = mustMove(t, s, a.ID, Sent, Receipt, Patch{Worker: "w1", Result: result})
+	if !reflect.DeepEqual(got.Result, result) || len(got.History) != 2 {
+		t.Fatalf("patch not applied: %#v", got.Result)
+	}
+	if reread, _ := s.Action(ctx, a.ID); !reflect.DeepEqual(reread.Result, result) {
+		t.Fatalf("result did not round-trip: %#v", reread.Result)
 	}
 	if _, err := s.Transition(ctx, "act_missing", Intended, Sent, Patch{Worker: "w1"}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("missing action: got %v, want ErrNotFound", err)
@@ -152,6 +159,9 @@ func testOneWinner(t *testing.T, s Store, _ *fakeClock) {
 func testClaim(t *testing.T, s Store, clock *fakeClock) {
 	a := seedAction(t, s)
 	mustMove(t, s, a.ID, Intended, Sent, Patch{Worker: "w1", Lease: 15 * time.Second})
+	if _, err := s.Claim(ctx, a.ID, Intended, "w2", time.Second); !errors.Is(err, ErrFenceLost) {
+		t.Fatalf("claim on a resting state: got %v, want ErrFenceLost", err)
+	}
 	if _, err := s.Claim(ctx, a.ID, Sent, "w2", 15*time.Second); !errors.Is(err, ErrLeaseHeld) {
 		t.Fatalf("claim under a live lease: got %v, want ErrLeaseHeld", err)
 	}
@@ -277,4 +287,14 @@ func testCampaign(t *testing.T, s Store, _ *fakeClock) {
 	if _, err := s.Campaign(ctx, "nope"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("got %v, want ErrNotFound", err)
 	}
+}
+
+func TestMongoStore(t *testing.T) {
+	runStoreSuite(t, func(t *testing.T, clock *fakeClock) Store {
+		s := NewMongo(mongotest.DB(t), clock.Now)
+		if err := s.EnsureIndexes(ctx); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	})
 }
