@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -25,7 +26,7 @@ func TestSim(t *testing.T) {
 		return
 	}
 	began := time.Now()
-	var ran, crashes, done, halted, recovered int
+	var ran, crashes, done, halted, recovered, late int
 	for seed := *firstFlag; seed < *firstFlag+uint64(*seedsFlag); seed++ {
 		if *budgetFlag > 0 && time.Since(began) > *budgetFlag {
 			break
@@ -36,11 +37,12 @@ func TestSim(t *testing.T) {
 		done += res.Done
 		halted += res.Halted
 		recovered += res.Recovered
+		late += res.LateRepos
 		if !report(t, res) {
 			return
 		}
 	}
-	t.Logf("%d seeds, %d injected crashes, %d recoveries by lookup, %d campaigns verified, %d failed cleanly, 0 violations", ran, crashes, recovered, done, halted)
+	t.Logf("%d seeds, %d injected crashes, %d recoveries by lookup, %d late repos, %d campaigns verified, %d failed cleanly, 0 violations", ran, crashes, recovered, late, done, halted)
 }
 
 func report(t *testing.T, res Result) bool {
@@ -73,7 +75,11 @@ func TestCheckerCatchesDuplicates(t *testing.T) {
 		s := newScheduler(seed, start, tr)
 		cfg := configFor(s)
 		cfg.Faults.CrashAtPoint = 0.5
-		res := run(seed, s, tr, cfg, func(a engine.Adapter) engine.Adapter { return blindLookup{a} })
+		res := run(seed, s, tr, cfg, func(wl *workload) {
+			for name, a := range wl.adapters {
+				wl.adapters[name] = blindLookup{a}
+			}
+		})
 		for _, v := range res.Violations {
 			if len(v) > 9 && v[:9] == "duplicate" {
 				return
@@ -87,4 +93,38 @@ func ExampleRun() {
 	res := Run(7)
 	fmt.Println(len(res.Violations))
 	// Output: 0
+}
+
+// withoutRediscovery is rotate minus the rediscover step: late consumers keep the leaked key.
+const withoutRediscovery = `
+name: rotate
+steps:
+  - { id: discover, adapter: github, operation: find_consumers, inputs: { secret: AWS_ACCESS_KEY_ID, value: "${campaign.trigger.accessKeyId}" } }
+  - { id: create_key, adapter: iam, operation: create_key, dependsOn: [discover], inputs: { user: "${campaign.trigger.user}" } }
+  - id: update_secret
+    adapter: github
+    operation: update_secret
+    dependsOn: [create_key]
+    fanOut: { from: discover.result.repos, as: repo }
+    inputs: { repo: "${repo}", secret: AWS_ACCESS_KEY_ID, value: "${create_key.result.accessKeyId}" }
+  - { id: revoke_key, adapter: iam, operation: revoke_key, dependsOn: [update_secret], inputs: { user: "${campaign.trigger.user}", accessKeyId: "${campaign.trigger.accessKeyId}" } }
+  - { id: notify, adapter: mail, operation: send, dependsOn: [revoke_key], inputs: { to: x@example.com, subject: s, body: b } }
+`
+
+func TestCheckerCatchesMissedConsumers(t *testing.T) {
+	for seed := uint64(1); seed <= 400; seed++ {
+		tr := &trace{start: start}
+		s := newScheduler(seed, start, tr)
+		cfg := configFor(s)
+		if cfg.Workload != "rotate" {
+			continue
+		}
+		res := run(seed, s, tr, cfg, func(wl *workload) { wl.playbooks["rotate"] = mustPlaybook(withoutRediscovery) })
+		for _, v := range res.Violations {
+			if strings.Contains(v, "still use the leaked key") {
+				return
+			}
+		}
+	}
+	t.Fatal("dropping rediscovery went unnoticed: the world check is vacuous")
 }
