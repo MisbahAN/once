@@ -1,0 +1,10 @@
+{
+  "setup": "Apple M3, go test ./internal/sim -run TestSim -seeds=1000000 -budget=30s, 2026-12-16",
+  "items": [
+    { "label": "simulated runs in 30 s", "value": "10,220" },
+    { "label": "worker crashes injected", "value": "68,909" },
+    { "label": "recoveries by lookup instead of a second write", "value": "12,936" },
+    { "label": "late repos found by the second search", "value": "12,103" },
+    { "label": "invariant violations", "value": "0" }
+  ]
+}
