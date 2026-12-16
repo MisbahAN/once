@@ -39,6 +39,7 @@ type Action struct {
 	History     []Move    `bson:"history" json:"history"`
 	CreatedAt   time.Time `bson:"createdAt" json:"createdAt"`
 	UpdatedAt   time.Time `bson:"updatedAt" json:"updatedAt"`
+	ExpiresAt   time.Time `bson:"expiresAt,omitempty" json:"-"`
 }
 
 // Move is one recorded step of an action's history: a transition, a claim or an attempt.
