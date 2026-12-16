@@ -4,6 +4,7 @@
   --panel-2: #1a1d48;
   --line: #2a2e66;
   --accent: #6f6fd8;
+  --accent-strong: #5858c4; /* white text on it passes WCAG AA */
   --accent-soft: #a9a9f0;
   --text: #e8e9f7;
   --muted: #a2a4cc;
@@ -101,8 +102,8 @@ nav.top a:hover {
 
 .btn {
   display: inline-block;
-  border: 1px solid var(--accent);
-  background: var(--accent);
+  border: 1px solid var(--accent-strong);
+  background: var(--accent-strong);
   color: #fff;
   font: 600 0.95rem var(--sans);
   padding: 10px 18px;
@@ -223,7 +224,7 @@ nav.top a:hover {
 }
 
 .terminal .t {
-  color: #6c6f9c;
+  color: #8a8dbb;
 }
 
 .terminal .w {
