@@ -64,7 +64,12 @@ func (m *Memory) Campaigns(_ context.Context, sandbox string) ([]Campaign, error
 			out = append(out, copyCampaign(c))
 		}
 	}
-	slices.SortFunc(out, func(a, b Campaign) int { return a.CreatedAt.Compare(b.CreatedAt) })
+	slices.SortFunc(out, func(a, b Campaign) int {
+		if c := a.CreatedAt.Compare(b.CreatedAt); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.ID, b.ID)
+	})
 	return out, nil
 }
 
