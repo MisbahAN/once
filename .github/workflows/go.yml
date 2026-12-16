@@ -37,3 +37,6 @@ jobs:
         run: |
           go test -race -coverprofile=coverage.out ./...
           go tool cover -func=coverage.out | tail -1 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Simulation (time-boxed)
+        shell: bash
+        run: set -o pipefail; go test ./internal/sim -run 'TestSim$' -count=1 -v -seeds=1000000 -budget=60s | grep -E 'seeds|FAIL|replay' | tee -a "$GITHUB_STEP_SUMMARY"
