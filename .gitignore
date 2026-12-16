@@ -10,3 +10,4 @@ web/dist/
 coverage.out
 *.test
 /bin/
+.claude/
