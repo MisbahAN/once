@@ -1,0 +1,265 @@
+[
+  {
+    "name": "rotate",
+    "playbook": "rotate",
+    "chaos": null,
+    "lines": [
+      {
+        "at": 0,
+        "worker": "worker-303",
+        "text": "discover github.find_consumers intended → verified"
+      },
+      {
+        "at": 1000,
+        "worker": "worker-911",
+        "text": "create_key iam.create_key intended → verified"
+      },
+      {
+        "at": 2000,
+        "worker": "worker-572",
+        "text": "update_secret[api] github.update_secret intended → verified"
+      },
+      {
+        "at": 3000,
+        "worker": "worker-764",
+        "text": "update_secret[web] github.update_secret intended → verified"
+      },
+      {
+        "at": 4000,
+        "worker": "worker-307",
+        "text": "update_secret[worker] github.update_secret intended → verified"
+      },
+      {
+        "at": 5000,
+        "worker": "worker-254",
+        "text": "rediscover github.find_consumers intended → verified"
+      },
+      {
+        "at": 6000,
+        "worker": "worker-412",
+        "text": "revoke_key iam.revoke_key intended → unknown"
+      },
+      {
+        "at": 10000,
+        "worker": "worker-346",
+        "text": "claimed lease on act_eacedec49a0d (unknown)"
+      },
+      {
+        "at": 10000,
+        "worker": "worker-346",
+        "text": "revoke_key iam.revoke_key unknown → verified"
+      },
+      {
+        "at": 11000,
+        "worker": "worker-703",
+        "text": "notify mail.send intended → verified"
+      }
+    ]
+  },
+  {
+    "name": "crash",
+    "playbook": "rotate",
+    "chaos": [
+      "kill_worker",
+      "late_repo"
+    ],
+    "lines": [
+      {
+        "at": 0,
+        "worker": "worker-709",
+        "text": "discover github.find_consumers intended → verified"
+      },
+      {
+        "at": 1000,
+        "worker": "visitor",
+        "text": "chaos: kill_worker"
+      },
+      {
+        "at": 1000,
+        "worker": "visitor",
+        "text": "chaos: late_repo"
+      },
+      {
+        "at": 1000,
+        "worker": "worker-617",
+        "text": "exited 137 (crash at sent_before_receipt on iam.create_key); its lease expires in 3s and another worker takes over"
+      },
+      {
+        "at": 5000,
+        "worker": "worker-546",
+        "text": "claimed lease on act_f074717647bd (sent)"
+      },
+      {
+        "at": 5000,
+        "worker": "worker-546",
+        "text": "lookup(act_f074717647bd) → landed, skip execute"
+      },
+      {
+        "at": 5000,
+        "worker": "worker-546",
+        "text": "create_key iam.create_key sent → verified"
+      },
+      {
+        "at": 6000,
+        "worker": "worker-687",
+        "text": "update_secret[api] github.update_secret intended → verified"
+      },
+      {
+        "at": 7000,
+        "worker": "worker-519",
+        "text": "update_secret[web] github.update_secret intended → verified"
+      },
+      {
+        "at": 8000,
+        "worker": "worker-788",
+        "text": "update_secret[worker] github.update_secret intended → verified"
+      },
+      {
+        "at": 9000,
+        "worker": "worker-558",
+        "text": "rediscover github.find_consumers intended → verified"
+      },
+      {
+        "at": 10000,
+        "worker": "worker-905",
+        "text": "update_late[late-6] github.update_secret intended → verified"
+      },
+      {
+        "at": 11000,
+        "worker": "worker-510",
+        "text": "revoke_key iam.revoke_key intended → unknown"
+      },
+      {
+        "at": 15000,
+        "worker": "worker-752",
+        "text": "claimed lease on act_21a9f0eb3466 (unknown)"
+      },
+      {
+        "at": 15000,
+        "worker": "worker-752",
+        "text": "revoke_key iam.revoke_key unknown → verified"
+      },
+      {
+        "at": 16000,
+        "worker": "worker-336",
+        "text": "notify mail.send intended → verified"
+      }
+    ]
+  },
+  {
+    "name": "fix",
+    "playbook": "fix",
+    "chaos": null,
+    "lines": [
+      {
+        "at": 0,
+        "worker": "worker-532",
+        "text": "recall recall.search intended → verified"
+      },
+      {
+        "at": 1000,
+        "worker": "worker-597",
+        "text": "draft recall.draft intended → verified"
+      },
+      {
+        "at": 2000,
+        "worker": "worker-968",
+        "text": "open_pr github.open_pr intended → verified"
+      },
+      {
+        "at": 3000,
+        "worker": "worker-179",
+        "text": "wait_ci github.wait_ci intended → unknown"
+      },
+      {
+        "at": 7000,
+        "worker": "worker-921",
+        "text": "claimed lease on act_bded5477f529 (unknown)"
+      },
+      {
+        "at": 7000,
+        "worker": "worker-921",
+        "text": "wait_ci github.wait_ci unknown → verified"
+      },
+      {
+        "at": 8000,
+        "worker": "worker-659",
+        "text": "check_ci github.check_ci intended → verified"
+      },
+      {
+        "at": 9000,
+        "worker": "worker-895",
+        "text": "merge github.merge_pr intended → verified"
+      },
+      {
+        "at": 10000,
+        "worker": "worker-500",
+        "text": "promote recall.promote intended → verified"
+      }
+    ]
+  },
+  {
+    "name": "adapt",
+    "playbook": "fix",
+    "chaos": [
+      "rename_field"
+    ],
+    "lines": [
+      {
+        "at": 0,
+        "worker": "worker-389",
+        "text": "recall recall.search intended → verified"
+      },
+      {
+        "at": 1000,
+        "worker": "visitor",
+        "text": "chaos: rename_field"
+      },
+      {
+        "at": 1000,
+        "worker": "worker-157",
+        "text": "draft recall.draft intended → verified"
+      },
+      {
+        "at": 2000,
+        "worker": "worker-327",
+        "text": "open_pr github.open_pr intended → verified"
+      },
+      {
+        "at": 3000,
+        "worker": "worker-880",
+        "text": "wait_ci github.wait_ci intended → unknown"
+      },
+      {
+        "at": 7000,
+        "worker": "worker-349",
+        "text": "claimed lease on act_613da4da5222 (unknown)"
+      },
+      {
+        "at": 7000,
+        "worker": "worker-349",
+        "text": "wait_ci github.wait_ci unknown → verified"
+      },
+      {
+        "at": 8000,
+        "worker": "worker-736",
+        "text": "model_mapping proposed proposedBy=claude-opus-5-5 (recorded) statusField=conclusion; re-verifying"
+      },
+      {
+        "at": 8000,
+        "worker": "worker-736",
+        "text": "check_ci github.check_ci intended → verified"
+      },
+      {
+        "at": 9000,
+        "worker": "worker-266",
+        "text": "merge github.merge_pr intended → verified"
+      },
+      {
+        "at": 10000,
+        "worker": "worker-958",
+        "text": "promote recall.promote intended → verified"
+      }
+    ]
+  }
+]
