@@ -83,8 +83,12 @@ func (s *server) createCampaign(w http.ResponseWriter, r *http.Request, sb strin
 			running++
 		}
 	}
-	if len(list) >= campaignsPerSandbox || running >= runningPerSandbox {
-		return fail(http.StatusConflict, "this sandbox has too many campaigns; finish one or reset")
+	if running >= runningPerSandbox {
+		return fail(http.StatusConflict, "this sandbox already has campaigns running; let one finish")
+	}
+	// A window, not a total, so a visitor is never stuck: reset reseeds the world but keeps the ledger.
+	if err := s.Limiter.Allow(ctx, "camp:"+sb, campaignsPerHour, time.Hour); err != nil {
+		return err
 	}
 	c := ledger.Campaign{ID: newID("camp_", 6), Sandbox: sb, Playbook: body.Playbook, Trigger: trigger(), ExpiresAt: s.Now().Add(s.TTL)}
 	if err := s.Ledger.CreateCampaign(ctx, c); err != nil {
