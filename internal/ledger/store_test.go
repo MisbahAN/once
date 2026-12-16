@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"go.mongodb.org/mongo-driver/v2/bson"
+
 	"github.com/MisbahAN/once/internal/mongotest"
 )
 
@@ -297,4 +299,17 @@ func TestMongoStore(t *testing.T) {
 		}
 		return s
 	})
+}
+
+// A zero expiry must not be stored: the TTL monitor would delete the campaign within a minute.
+func TestMongoCampaignWithoutExpiryNeverExpires(t *testing.T) {
+	db := mongotest.DB(t)
+	s := NewMongo(db, newFakeClock().Now)
+	if err := s.CreateCampaign(ctx, Campaign{ID: "c1", Sandbox: "sb"}); err != nil {
+		t.Fatal(err)
+	}
+	n, err := db.Collection("campaigns").CountDocuments(ctx, bson.M{"_id": "c1", "expiresAt": bson.M{"$exists": true}})
+	if err != nil || n != 0 {
+		t.Fatalf("stored expiresAt on %d campaigns, %v", n, err)
+	}
 }
