@@ -23,7 +23,7 @@ type Campaign struct {
 	Events    []Event        `bson:"events" json:"events"`
 	CreatedAt time.Time      `bson:"createdAt" json:"createdAt"`
 	UpdatedAt time.Time      `bson:"updatedAt" json:"updatedAt"`
-	ExpiresAt time.Time      `bson:"expiresAt" json:"-"`
+	ExpiresAt time.Time      `bson:"expiresAt,omitempty" json:"-"` // zero means never; a stored zero date would expire at once
 }
 
 // Chaos is the fault a visitor armed for the next worker.
