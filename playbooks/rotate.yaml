@@ -1,0 +1,51 @@
+# Rotate a leaked AWS access key across every repo that uses it.
+name: rotate
+steps:
+  - id: discover
+    adapter: github
+    operation: find_consumers
+    inputs: { secret: AWS_ACCESS_KEY_ID, value: "${campaign.trigger.accessKeyId}" }
+
+  # Fails cleanly at IAM's two-key limit instead of leaking a third key.
+  - id: create_key
+    adapter: iam
+    operation: create_key
+    dependsOn: [discover]
+    inputs: { user: "${campaign.trigger.user}" }
+
+  - id: update_secret
+    adapter: github
+    operation: update_secret
+    dependsOn: [create_key]
+    fanOut: { from: discover.result.repos, as: repo }
+    inputs: { repo: "${repo}", secret: AWS_ACCESS_KEY_ID, value: "${create_key.result.accessKeyId}" }
+
+  # Search again right before revoking: only repos still on the old key match.
+  - id: rediscover
+    adapter: github
+    operation: find_consumers
+    dependsOn: [update_secret]
+    inputs: { secret: AWS_ACCESS_KEY_ID, value: "${campaign.trigger.accessKeyId}" }
+
+  - id: update_late
+    adapter: github
+    operation: update_secret
+    dependsOn: [rediscover]
+    fanOut: { from: rediscover.result.repos, as: repo }
+    inputs: { repo: "${repo}", secret: AWS_ACCESS_KEY_ID, value: "${create_key.result.accessKeyId}" }
+
+  # Verified only when the key is gone from the list AND auth with it is rejected.
+  - id: revoke_key
+    adapter: iam
+    operation: revoke_key
+    dependsOn: [update_late]
+    inputs: { user: "${campaign.trigger.user}", accessKeyId: "${campaign.trigger.accessKeyId}" }
+
+  - id: notify
+    adapter: mail
+    operation: send
+    dependsOn: [revoke_key]
+    inputs:
+      to: "${campaign.trigger.owner}"
+      subject: "Rotated leaked key ${campaign.trigger.accessKeyId}"
+      body: "Leaked key ${campaign.trigger.accessKeyId} is revoked. Every repo now uses ${create_key.result.accessKeyId}. Campaign ${campaign.id}."

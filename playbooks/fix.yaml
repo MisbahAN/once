@@ -1,0 +1,47 @@
+# Fix broken CI with a past verified fix, and remember the new one.
+name: fix
+steps:
+  - id: recall
+    adapter: recall
+    operation: search
+    inputs: { query: "${campaign.trigger.failure}" }
+
+  - id: draft
+    adapter: recall
+    operation: draft
+    dependsOn: [recall]
+    inputs: { experience: "${recall.result.experience}", repo: "${campaign.trigger.repo}" }
+
+  # The branch is recovery/<action id>, so a crash finds this PR instead of opening a second.
+  - id: open_pr
+    adapter: github
+    operation: open_pr
+    dependsOn: [draft]
+    inputs: { repo: "${campaign.trigger.repo}", title: "${draft.result.title}", body: "${draft.result.body}", patch: "${draft.result.patch}" }
+
+  - id: wait_ci
+    adapter: github
+    operation: wait_ci
+    dependsOn: [open_pr]
+    inputs: { repo: "${campaign.trigger.repo}", pr: "${open_pr.result.number}" }
+
+  # If CI renames its result field, the model proposes a mapping and Verify decides.
+  - id: check_ci
+    adapter: github
+    operation: check_ci
+    dependsOn: [wait_ci]
+    inputs: { repo: "${campaign.trigger.repo}", pr: "${open_pr.result.number}" }
+    onUnknown: { strategy: model_mapping }
+
+  - id: merge
+    adapter: github
+    operation: merge_pr
+    dependsOn: [check_ci]
+    inputs: { repo: "${campaign.trigger.repo}", pr: "${open_pr.result.number}" }
+
+  # Saves the fix as a verified experience in the same transaction that marks this verified.
+  - id: promote
+    adapter: recall
+    operation: promote
+    dependsOn: [merge]
+    inputs: { problem: "${campaign.trigger.failure}", patch: "${draft.result.patch}", repo: "${campaign.trigger.repo}", pr: "${open_pr.result.number}" }
