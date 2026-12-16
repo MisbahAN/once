@@ -1,4 +1,4 @@
-// Command record runs the demo scenarios against a signed-in `claude` CLI and
+// Command record plays the demo stories against a signed-in `claude` CLI and
 // saves every model answer, so the site replays them without spending anything.
 package main
 
@@ -23,12 +23,12 @@ func main() {
 		log.Fatal(err)
 	}
 	rec := model.Recorder{Client: model.CLI{}, Replay: replay, Now: func() time.Time { return time.Now().UTC() }}
-	for _, s := range demo.Scenarios {
-		r, err := demo.Run(context.Background(), rec, s)
+	for _, s := range demo.Stories {
+		res, err := demo.Run(context.Background(), rec, s)
 		if err != nil {
 			log.Fatalf("%s: %v", s.Name, err)
 		}
-		for _, c := range r.Claims {
+		for _, c := range res.Retro.Claims {
 			if !c.Supported {
 				fmt.Printf("%s: unsupported claim %q: %s\n", s.Name, c.Text, c.Problem)
 			}

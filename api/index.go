@@ -13,25 +13,35 @@ import (
 )
 
 var (
-	once    sync.Once
-	served  http.Handler
-	initErr error
+	mu     sync.Mutex
+	served http.Handler
 )
 
-// Handler serves /api. The Mongo connection is made once per warm instance.
+// handler connects once per warm instance. A failed connect is retried on the next request.
+func handler() (http.Handler, error) {
+	mu.Lock()
+	defer mu.Unlock()
+	if served != nil {
+		return served, nil
+	}
+	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	h, err := site.Handler(ctx, os.Getenv("MONGODB_URI"), time.Now, log)
+	if err != nil {
+		log.Error("init", "err", err)
+		return nil, err
+	}
+	served = h
+	return h, nil
+}
+
+// Handler serves /api.
 func Handler(w http.ResponseWriter, r *http.Request) {
-	once.Do(func() {
-		log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-		defer cancel()
-		served, initErr = site.Handler(ctx, os.Getenv("MONGODB_URI"), time.Now, log)
-		if initErr != nil {
-			log.Error("init", "err", initErr)
-		}
-	})
-	if initErr != nil {
+	h, err := handler()
+	if err != nil {
 		http.Error(w, `{"error":"service unavailable"}`, http.StatusServiceUnavailable)
 		return
 	}
-	served.ServeHTTP(w, r)
+	h.ServeHTTP(w, r)
 }

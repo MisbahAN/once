@@ -1,12 +1,18 @@
-// Package demo runs the site's scenarios end to end on a virtual clock.
+// Package demo plays the site's stories through the real API, in process and on
+// a virtual clock, so recorded model answers and traces match what visitors see.
 package demo
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"time"
 
-	"github.com/MisbahAN/once/internal/engine"
+	"github.com/MisbahAN/once/internal/api"
 	"github.com/MisbahAN/once/internal/ledger"
 	"github.com/MisbahAN/once/internal/model"
 	"github.com/MisbahAN/once/internal/recall"
@@ -15,62 +21,127 @@ import (
 	"github.com/MisbahAN/once/playbooks"
 )
 
-// Scenario is one demo run whose model answers the site needs.
-type Scenario struct {
-	Name     string
-	Playbook string
-	Trigger  ledger.Doc
-	Chaos    func(w *world.World)
+// Story is one demo run: a playbook, and the chaos a visitor arms right after the first tick.
+type Story struct {
+	Name     string   `json:"name"`
+	Playbook string   `json:"playbook"`
+	Chaos    []string `json:"chaos"`
 }
 
-// Scenarios are the runs the site replays model answers for.
-var Scenarios = []Scenario{
-	{"rotate", "rotate", world.RotateTrigger(), nil},
-	{"fix with renamed CI field", "fix", world.FixTrigger(), func(w *world.World) { w.RenameCIField("conclusion") }},
+// Stories are the runs the site has recorded model answers for.
+var Stories = []Story{
+	{Name: "rotate", Playbook: "rotate"},
+	{Name: "crash", Playbook: "rotate", Chaos: []string{"kill_worker", "late_repo"}},
+	{Name: "fix", Playbook: "fix"},
+	{Name: "adapt", Playbook: "fix", Chaos: []string{"rename_field"}},
 }
 
-// Run plays s to the end with one worker and returns its retro.
-func Run(ctx context.Context, client model.Client, s Scenario) (retro.Retro, error) {
-	now := time.Date(2026, 3, 1, 9, 0, 0, 0, time.UTC)
+// Line is one event, timed from the campaign's start.
+type Line struct {
+	At     int64  `json:"at"`
+	Worker string `json:"worker"`
+	Text   string `json:"text"`
+}
+
+// Result is what a story produced.
+type Result struct {
+	Lines []Line
+	Retro retro.Retro
+}
+
+// Run plays s to the end with one tick per virtual second.
+func Run(ctx context.Context, client model.Client, s Story) (Result, error) {
+	start := time.Date(2026, 3, 1, 9, 0, 0, 0, time.UTC)
+	now := start
 	clock := func() time.Time { return now }
-	w := world.Seed(now)
-	if s.Chaos != nil {
-		s.Chaos(w)
-	}
-	worlds := world.NewMemory()
-	if err := worlds.Put(ctx, "sb", w, now.Add(time.Hour)); err != nil {
-		return retro.Retro{}, err
-	}
 	idx := recall.NewMemory()
 	if err := recall.Seed(ctx, idx, recall.Hashed{}, now); err != nil {
-		return retro.Retro{}, err
+		return Result{}, err
 	}
 	pbs, err := playbooks.Load()
 	if err != nil {
-		return retro.Retro{}, err
+		return Result{}, err
 	}
-	adapters := world.Env{Store: worlds, Sandbox: "sb", Now: clock}.Adapters()
-	adapters["recall"] = recall.Adapter{Index: idx, Embedder: recall.Hashed{}, Now: clock}
-	e := &engine.Engine{
-		Store: ledger.NewMemory(clock), Adapters: adapters, Playbooks: pbs, Now: clock, Lease: time.Second,
-		Resolvers: map[string]engine.Resolver{"model_mapping": model.Mapping{Client: client}},
+	srv := httptest.NewServer(api.New(api.Config{
+		Ledger: ledger.NewMemory(clock), Worlds: world.NewMemory(), Index: idx, Model: client,
+		Limiter: &api.MemoryLimiter{Now: clock}, Playbooks: pbs, Now: clock,
+		Log: slog.New(slog.DiscardHandler), TTL: time.Hour, Lease: 3 * time.Second,
+	}))
+	defer srv.Close()
+	c := visitor{ctx: ctx, url: srv.URL, cookies: map[string]*http.Cookie{}}
+	var created struct{ ID string }
+	if err := c.do("POST", "/api/campaigns", map[string]string{"playbook": s.Playbook}, &created); err != nil {
+		return Result{}, err
 	}
-	const id = "camp_demo"
-	if err := e.Store.CreateCampaign(ctx, ledger.Campaign{ID: id, Sandbox: "sb", Playbook: s.Playbook, Trigger: s.Trigger}); err != nil {
-		return retro.Retro{}, err
-	}
-	for range 30 {
-		if _, err := e.Reconcile(ctx, "worker-1", 10); err != nil {
-			return retro.Retro{}, err
+	base := "/api/campaigns/" + created.ID
+	for i := 0; ; i++ {
+		if i == 60 {
+			return Result{}, fmt.Errorf("%s did not finish", s.Name)
 		}
-		p, err := e.Advance(ctx, "worker-1", id, 10)
-		if err != nil {
-			return retro.Retro{}, err
+		if i == 1 {
+			for _, kind := range s.Chaos {
+				if err := c.do("POST", base+"/chaos", map[string]string{"kind": kind}, nil); err != nil {
+					return Result{}, err
+				}
+			}
 		}
-		if p.Status != ledger.Running {
-			return retro.Write(ctx, e.Store, client, id)
+		var tick struct{ Status ledger.CampaignStatus }
+		if err := c.do("POST", base+"/tick", nil, &tick); err != nil {
+			return Result{}, err
+		}
+		if tick.Status != ledger.Running {
+			break
 		}
 		now = now.Add(time.Second)
 	}
-	return retro.Retro{}, fmt.Errorf("%s did not finish", s.Name)
+	var res Result
+	var view struct{ Events []ledger.Event }
+	if err := c.do("GET", base, nil, &view); err != nil {
+		return Result{}, err
+	}
+	for _, e := range view.Events {
+		res.Lines = append(res.Lines, Line{At: e.At.Sub(start).Milliseconds(), Worker: e.Worker, Text: e.Text})
+	}
+	if err := c.do("GET", base+"/retro", nil, &res.Retro); err != nil {
+		return Result{}, err
+	}
+	return res, nil
+}
+
+// visitor keeps the sandbox cookie like a browser.
+type visitor struct {
+	ctx     context.Context
+	url     string
+	cookies map[string]*http.Cookie
+}
+
+func (v visitor) do(method, path string, body, out any) error {
+	var buf bytes.Buffer
+	if body != nil {
+		if err := json.NewEncoder(&buf).Encode(body); err != nil {
+			return err
+		}
+	}
+	req, err := http.NewRequestWithContext(v.ctx, method, v.url+path, &buf)
+	if err != nil {
+		return err
+	}
+	for _, ck := range v.cookies {
+		req.AddCookie(ck)
+	}
+	resp, err := http.DefaultTransport.RoundTrip(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	for _, ck := range resp.Cookies() {
+		v.cookies[ck.Name] = ck
+	}
+	if resp.StatusCode >= 300 {
+		return fmt.Errorf("%s %s: %s", method, path, resp.Status)
+	}
+	if out != nil {
+		return json.NewDecoder(resp.Body).Decode(out)
+	}
+	return nil
 }
