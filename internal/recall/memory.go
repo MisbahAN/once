@@ -16,12 +16,12 @@ type Memory struct {
 func NewMemory() *Memory { return &Memory{byID: map[string]Experience{}} }
 
 // Search implements Index.
-func (m *Memory) Search(_ context.Context, vec []float64, k int) ([]Hit, error) {
+func (m *Memory) Search(_ context.Context, sandbox string, vec []float64, k int) ([]Hit, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var hits []Hit
 	for _, e := range m.byID {
-		if e.Verified {
+		if e.Verified && (e.Sandbox == "" || e.Sandbox == sandbox) {
 			hits = append(hits, Hit{Experience: e, Score: score(vec, e.Embedding)})
 		}
 	}
