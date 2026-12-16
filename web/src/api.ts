@@ -87,7 +87,9 @@ export async function call<T>(method: "GET" | "POST", path: string, body?: unkno
     body: body === undefined ? undefined : JSON.stringify(body),
     credentials: "same-origin",
   });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error((data as { error?: string }).error ?? `${res.status}`);
+  const data: unknown = await res.json().catch(() => null);
+  if (!res.ok || data === null) {
+    throw new Error((data as { error?: string } | null)?.error ?? `request failed (${res.status})`);
+  }
   return data as T;
 }
