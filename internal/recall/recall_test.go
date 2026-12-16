@@ -59,7 +59,7 @@ func testIndex(t *testing.T, idx recall.Index, eventually func(func() bool)) {
 	var hits []recall.Hit
 	eventually(func() bool {
 		var err error
-		hits, err = idx.Search(ctx, embed(t, world.BrokenCI), 3)
+		hits, err = idx.Search(ctx, "sb", embed(t, world.BrokenCI), 3)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -136,7 +136,7 @@ func TestUnverifiedClosestMatchIsSkipped(t *testing.T) {
 	if dot(q, unverified) <= dot(q, verified) {
 		t.Fatal("seed no longer tempting: unverified match should be closer")
 	}
-	hits, err := all.Search(ctx, q, 1)
+	hits, err := all.Search(ctx, "sb", q, 1)
 	if err != nil || hits[0].ID != "exp_seed01" {
 		t.Fatalf("hits %+v %v", hits, err)
 	}
@@ -182,7 +182,7 @@ func newFixRun(t *testing.T, newStore func(now func() time.Time) ledger.Store, i
 	now := func() time.Time { return r.now }
 	store := newStore(now)
 	adapters := world.Env{Store: worlds, Sandbox: "sb", Now: now}.Adapters()
-	adapters["recall"] = recall.Adapter{Index: idx, Embedder: emb, Now: now}
+	adapters["recall"] = recall.Adapter{Index: idx, Embedder: emb, Now: now, Sandbox: "sb", TTL: time.Hour}
 	r.e = &engine.Engine{
 		Store: store, Adapters: adapters, Playbooks: pbs, Now: now, Lease: time.Second,
 		Crash: func(p engine.Point, ad, op string) {
@@ -276,7 +276,7 @@ func TestFixPlaybook(t *testing.T) {
 		t.Fatalf("status %s", status)
 	}
 	r.assertFixed()
-	hits, err := r.idx.Search(ctx, embed(t, world.BrokenCI), 1)
+	hits, err := r.idx.Search(ctx, "sb", embed(t, world.BrokenCI), 1)
 	if err != nil || hits[0].Source == "seed:1" {
 		t.Fatalf("new experience should now be the best match: %+v %v", hits, err)
 	}
@@ -327,7 +327,7 @@ func TestPromoteCommitsInLedgerTransaction(t *testing.T) {
 	}
 	seeded(t, idx)
 	waitFor(t, func() bool {
-		hits, err := idx.Search(ctx, embed(t, world.BrokenCI), 3)
+		hits, err := idx.Search(ctx, "sb", embed(t, world.BrokenCI), 3)
 		return err == nil && len(hits) == 3
 	})
 	r := newFixRun(t, func(now func() time.Time) ledger.Store {
@@ -355,4 +355,47 @@ func TestPrepareValidates(t *testing.T) {
 			t.Errorf("%s with %v: want error", a.Operation, a.Inputs)
 		}
 	}
+}
+
+func testSandboxes(t *testing.T, idx recall.Index, eventually func(func() bool)) {
+	seeded(t, idx)
+	mine := recall.Experience{ID: "exp_mine", Problem: world.BrokenCI, Patch: "mine", Source: "act_mine", Sandbox: "a", Verified: true, Embedding: embed(t, world.BrokenCI)}
+	if err := idx.Put(ctx, mine); err != nil {
+		t.Fatal(err)
+	}
+	q := embed(t, world.BrokenCI)
+	eventually(func() bool {
+		hits, err := idx.Search(ctx, "a", q, 1)
+		return err == nil && len(hits) == 1 && hits[0].ID == "exp_mine"
+	})
+	hits, err := idx.Search(ctx, "b", q, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range hits {
+		if h.Sandbox != "" {
+			t.Fatalf("sandbox b recalled %s from sandbox %q", h.ID, h.Sandbox)
+		}
+	}
+	if len(hits) != 3 {
+		t.Fatalf("sandbox b sees %d shared seeds, want 3", len(hits))
+	}
+}
+
+func TestMemorySandboxes(t *testing.T) {
+	testSandboxes(t, recall.NewMemory(), func(ok func() bool) {
+		if !ok() {
+			t.Fatal("own experience not recalled")
+		}
+	})
+}
+
+func TestMongoSandboxes(t *testing.T) {
+	idx := recall.NewMongo(mongotest.DB(t))
+	c, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	if err := idx.EnsureIndexes(c); err != nil {
+		t.Fatal(err)
+	}
+	testSandboxes(t, idx, func(ok func() bool) { waitFor(t, ok) })
 }

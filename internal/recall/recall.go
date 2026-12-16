@@ -18,10 +18,12 @@ type Experience struct {
 	Problem   string    `bson:"problem" json:"problem"`
 	Patch     string    `bson:"patch" json:"patch"`
 	Repo      string    `bson:"repo" json:"repo"`
-	Source    string    `bson:"source" json:"source"` // the action that proved it, or "seed:<n>"
+	Source    string    `bson:"source" json:"source"`   // the action that proved it, or "seed:<n>"
+	Sandbox   string    `bson:"sandbox" json:"sandbox"` // empty for experiences every sandbox shares
 	Verified  bool      `bson:"verified" json:"verified"`
 	Embedding []float64 `bson:"embedding" json:"-"`
 	CreatedAt time.Time `bson:"createdAt" json:"createdAt"`
+	ExpiresAt time.Time `bson:"expiresAt,omitempty" json:"-"` // zero means never
 }
 
 // Hit is a recalled experience and its similarity score in [0, 1].
@@ -35,8 +37,9 @@ var ErrNotFound = errors.New("experience not found")
 
 // Index stores experiences and searches the verified ones by vector.
 type Index interface {
-	// Search returns up to k verified experiences closest to vec, best first.
-	Search(ctx context.Context, vec []float64, k int) ([]Hit, error)
+	// Search returns up to k verified experiences closest to vec that are shared
+	// or belong to sandbox, best first.
+	Search(ctx context.Context, sandbox string, vec []float64, k int) ([]Hit, error)
 	// Put inserts e, or replaces the experience with the same ID.
 	Put(ctx context.Context, e Experience) error
 	// BySource returns the experience recorded by source.
