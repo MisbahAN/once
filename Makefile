@@ -1,4 +1,4 @@
-.PHONY: check go-check lint test cover sim mongo
+.PHONY: check go-check lint test cover sim mongo record
 
 check: go-check
 
@@ -18,3 +18,7 @@ cover:
 
 mongo:
 	docker compose up -d --wait
+
+# Re-records model answers through the signed-in claude CLI; the site replays them for free.
+record:
+	go run ./cmd/record

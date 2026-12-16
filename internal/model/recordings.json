@@ -1,0 +1,13 @@
+[
+  {
+    "key": "28a0f28fa65bf360",
+    "task": "ci_mapping",
+    "prompt": "A CI check expected the run's result in the field \"status\", but the run no longer has it.\nRun: {\"completed\":true,\"conclusion\":\"success\",\"head\":\"recovery/act_fc3acb1fd324\",\"id\":\"run-1\"}\nWhich field of the run now holds the result?",
+    "output": {
+      "field": "conclusion",
+      "reason": "\"conclusion\" holds the run's outcome (\"success\"), while \"completed\" is only a true/false flag showing the run has finished."
+    },
+    "model": "claude-opus-5-5",
+    "recordedAt": "2026-12-16T08:33:17Z"
+  }
+]

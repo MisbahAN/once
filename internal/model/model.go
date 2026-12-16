@@ -50,13 +50,13 @@ var (
 )
 
 // ids are stripped from prompts before keying, so a replay matches any run.
-var ids = regexp.MustCompile(`\b(act|exp|camp|sb)_[0-9a-zA-Z]+`)
+var ids = regexp.MustCompile(`\b(act|exp|camp|sb)_[0-9a-zA-Z]+|\b(run)-[0-9]+`)
 
 // Key identifies a request independently of the run's generated IDs.
 func Key(r Request) string {
 	schema, _ := json.Marshal(r.Schema) // map keys marshal sorted
 	h := sha256.New()
-	for _, part := range []string{r.Task, ids.ReplaceAllString(r.System, "$1_*"), ids.ReplaceAllString(r.Prompt, "$1_*"), string(schema)} {
+	for _, part := range []string{r.Task, ids.ReplaceAllString(r.System, "$1$2_*"), ids.ReplaceAllString(r.Prompt, "$1$2_*"), string(schema)} {
 		h.Write([]byte(part))
 		h.Write([]byte{0})
 	}
