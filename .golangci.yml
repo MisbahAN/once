@@ -1,12 +1,54 @@
 version: "2"
 linters:
   enable:
+    - depguard
     - errorlint
+    - forbidigo
     - gocritic
     - misspell
     - revive
     - unconvert
     - unparam
+  settings:
+    depguard:
+      rules:
+        ledger:
+          files: ["**/internal/ledger/**"]
+          deny:
+            - { pkg: github.com/MisbahAN/once/internal/engine, desc: "the ledger is the bottom layer; move the shared type into ledger" }
+            - { pkg: github.com/MisbahAN/once/internal/world, desc: "the ledger is the bottom layer" }
+            - { pkg: github.com/MisbahAN/once/internal/recall, desc: "the ledger is the bottom layer" }
+            - { pkg: github.com/MisbahAN/once/internal/model, desc: "the ledger is the bottom layer" }
+        engine:
+          files: ["**/internal/engine/**", "**/internal/playbook/**"]
+          deny:
+            - { pkg: github.com/MisbahAN/once/internal/world, desc: "the engine knows adapters only by the engine.Adapter contract" }
+            - { pkg: github.com/MisbahAN/once/internal/recall, desc: "the engine knows adapters only by the engine.Adapter contract" }
+            - { pkg: github.com/MisbahAN/once/internal/model, desc: "the engine takes proposals through engine.Resolver" }
+        core:
+          files: ["**/internal/**", "!**/internal/sim/**", "!$test"]
+          deny:
+            - { pkg: github.com/MisbahAN/once/internal/sim, desc: "only tests may use the simulator" }
+            - { pkg: math/rand, desc: "use math/rand/v2 with an explicit seed so runs replay" }
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^time\.Now$
+          msg: "take a Now func so the simulator controls time"
+        - pattern: ^time\.Sleep$
+          msg: "wait with a lease or deadline the caller controls, not a sleep"
+        - pattern: ^os\.(Getenv|LookupEnv)$
+          msg: "read config in cmd/ or api/ and pass it in"
+        - pattern: ^(fmt\.Print.*|log\.(Print|Fatal|Panic).*)$
+          msg: "log through the injected *slog.Logger or ledger events"
+        - pattern: ^http\.(Get|Post|Head|DefaultClient)$
+          msg: "tests never hit the network; use httptest or a fake"
+  exclusions:
+    rules:
+      # Entry points and test helpers wire real time, env and output; core code never does.
+      - path: (_test\.go|internal/mongotest/|internal/sim/|^cmd/|^api/)
+        linters: [forbidigo]
+        text: (time\.Now|time\.Sleep|os\.Getenv|os\.LookupEnv|fmt\.Print|log\.)
 formatters:
   enable:
     - gofmt
