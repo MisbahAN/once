@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 760" width="1200" height="760" role="img" aria-labelledby="t d">
+  <title id="t">once architecture</title>
+  <desc id="d">The browser ticks a Go API on Vercel. Each tick runs one worker that moves one action through adapters against a sandboxed world. MongoDB Atlas holds the ledger, the world and a vector-search recall index. Claude proposes; code verifies.</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 1.5 9 5 0 8.5z" fill="#8587ad"/>
+    </marker>
+    <radialGradient id="glow" cx="50%" cy="0%" r="70%">
+      <stop offset="0" stop-color="#6f6fd8" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#6f6fd8" stop-opacity="0"/>
+    </radialGradient>
+    <style>
+      .bg{fill:#0b0c22}
+      .box{fill:#14153a;stroke:#ffffff;stroke-opacity:.12}
+      .hot{stroke:#b3b3ff;stroke-opacity:.55}
+      .h{font:600 17px system-ui,-apple-system,"Segoe UI",sans-serif;fill:#ededfa}
+      .s{font:400 13.5px system-ui,-apple-system,"Segoe UI",sans-serif;fill:#9b9dc2}
+      .m{font:500 12.5px ui-monospace,SFMono-Regular,Menlo,monospace;fill:#b3b3ff}
+      .k{font:500 11.5px ui-monospace,SFMono-Regular,Menlo,monospace;fill:#8587ad;letter-spacing:.08em}
+      .g{font:500 12.5px ui-monospace,SFMono-Regular,Menlo,monospace;fill:#67d8a6}
+      .l{font:400 12px ui-monospace,SFMono-Regular,Menlo,monospace;fill:#9b9dc2}
+      .w{fill:none;stroke:#8587ad;stroke-width:1.5}
+      .t{font:400 30px Georgia,"Iowan Old Style",serif;fill:#ededfa}
+    </style>
+  </defs>
+
+  <rect class="bg" width="1200" height="760" rx="20"/>
+  <rect width="1200" height="420" rx="20" fill="url(#glow)"/>
+
+  <text class="t" x="40" y="62">once</text>
+  <text class="s" x="112" y="61">a campaign is a ledger of small, checked steps</text>
+
+  <!-- edge tier -->
+  <text class="k" x="40" y="106">VERCEL</text>
+
+  <rect class="box" x="40" y="120" width="230" height="110" rx="12"/>
+  <text class="h" x="60" y="153">Browser</text>
+  <text class="m" x="60" y="178">React · TypeScript · Vite</text>
+  <text class="s" x="60" y="204">is the clock: one tick a second</text>
+
+  <rect class="box" x="310" y="120" width="230" height="110" rx="12"/>
+  <text class="h" x="330" y="153">Go API</text>
+  <text class="m" x="330" y="178">net/http · one function</text>
+  <text class="s" x="330" y="204">sandbox cookie · rate limits</text>
+
+  <rect class="box hot" x="580" y="120" width="280" height="130" rx="12"/>
+  <text class="h" x="600" y="153">Engine · one worker per tick</text>
+  <text class="m" x="600" y="178">lease 3 s, then anyone takes over</text>
+  <text class="s" x="600" y="204">a crash mid-write exits 137;</text>
+  <text class="s" x="600" y="224">the next worker looks before it retries</text>
+
+  <rect class="box" x="900" y="120" width="260" height="130" rx="12"/>
+  <text class="h" x="920" y="153">Claude</text>
+  <text class="m" x="920" y="178">replayed on the public site</text>
+  <text class="s" x="920" y="204">proposes field mappings, writes</text>
+  <text class="s" x="920" y="224">the retro. Code checks every claim.</text>
+
+  <rect class="box" x="580" y="320" width="280" height="110" rx="12"/>
+  <text class="h" x="600" y="353">Adapters</text>
+  <text class="m" x="600" y="378">iam · github · mail · recall</text>
+  <text class="g" x="600" y="404">Execute → Lookup → Verify</text>
+
+  <!-- arrows -->
+  <path class="w" d="M270 175H306" marker-end="url(#a)"/>
+  <text class="l" x="274" y="166">tick</text>
+  <path class="w" d="M540 175H576" marker-end="url(#a)"/>
+  <path class="w" d="M860 185H896" marker-end="url(#a)"/>
+  <path class="w" d="M720 250V316" marker-end="url(#a)"/>
+  <path class="w" d="M720 430V536" marker-end="url(#a)"/>
+  <path class="w" d="M860 390H1020V536" marker-end="url(#a)"/>
+  <path class="w" d="M580 236H440V536" marker-end="url(#a)"/>
+
+  <text class="l" x="740" y="290">drive one action</text>
+  <text class="l" x="740" y="490">stamped with its action ID</text>
+  <text class="l" x="880" y="378">search verified fixes</text>
+  <text class="l" x="456" y="270">Transition</text>
+  <text class="l" x="456" y="288">fenced FindOneAndUpdate</text>
+  <text class="l" x="456" y="306">on {_id, state: from}</text>
+
+  <!-- data tier -->
+  <rect x="300" y="500" width="880" height="200" rx="16" fill="#67d8a6" fill-opacity=".03" stroke="#67d8a6" stroke-opacity=".35" stroke-dasharray="5 5"/>
+  <text class="k" x="320" y="526" style="fill:#67d8a6">MONGODB ATLAS</text>
+
+  <rect class="box" x="320" y="540" width="240" height="120" rx="12"/>
+  <text class="h" x="340" y="573">Ledger</text>
+  <text class="m" x="340" y="598">actions · events · leases</text>
+  <text class="s" x="340" y="624">the only writer of state is</text>
+  <text class="s" x="340" y="644">ledger.Transition</text>
+
+  <rect class="box" x="580" y="540" width="280" height="120" rx="12"/>
+  <text class="h" x="600" y="573">Sandboxed world</text>
+  <text class="m" x="600" y="598">AWS IAM · GitHub · mailbox</text>
+  <text class="s" x="600" y="624">one per visitor; TTL indexes</text>
+  <text class="s" x="600" y="644">clear it after 24 hours</text>
+
+  <rect class="box" x="880" y="540" width="280" height="120" rx="12"/>
+  <text class="h" x="900" y="573">Recall</text>
+  <text class="m" x="900" y="598">Atlas Vector Search</text>
+  <text class="s" x="900" y="624">a fix becomes searchable in the</text>
+  <text class="s" x="900" y="644">same transaction that verifies it</text>
+
+  <!-- state machine -->
+  <text class="k" x="40" y="526">ACTION STATE</text>
+  <g class="m">
+    <text x="40" y="566">intended</text>
+    <text x="40" y="598">sent</text>
+    <text x="40" y="630">receipt</text>
+    <text x="40" y="662" class="g">verified</text>
+  </g>
+  <path class="w" d="M60 572V586" marker-end="url(#a)"/>
+  <path class="w" d="M60 604V618" marker-end="url(#a)"/>
+  <path class="w" d="M60 636V650" marker-end="url(#a)"/>
+  <text class="l" x="132" y="630">or unknown,</text>
+  <text class="l" x="132" y="646">then re-checked</text>
+
+  <text class="l" x="40" y="734">Workers are disposable. The ledger is the truth. The model proposes; only an adapter's Verify marks anything verified.</text>
+</svg>

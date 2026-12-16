@@ -10,6 +10,8 @@ When an AWS key leaks, the fix has many steps. You find every repo that uses the
 
 ## How it works
 
+![Architecture: the browser ticks a Go API on Vercel; each tick runs one worker that drives one action through adapters; MongoDB Atlas holds the ledger, the sandboxed world and a vector-search recall index; Claude proposes and code verifies.](docs/img/architecture.svg)
+
 - **Ledger.** Each action moves `intended → sent → receipt → verified`, with `unknown` and `failed` on the side. Only `ledger.Transition` writes state, through a fenced update, and a test fails the build if any other code tries.
 - **Stamped writes, lookup before retry.** Every write carries its action ID. A worker that takes over an action in `sent` asks the world whether that ID already landed before writing again.
 - **Leases.** A worker holds an action for a few seconds. A late write from a paused worker is refused.
