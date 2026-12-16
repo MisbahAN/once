@@ -40,12 +40,12 @@ type Config struct {
 
 // Limits on what one visitor can do.
 const (
-	maxBody             = 4 << 10
-	requestsPerMinute   = 240
-	sandboxesPerHour    = 20
-	campaignsPerHour    = 20
-	runningPerSandbox   = 2
-	tickBudget          = 1 // one action per tick, so a visitor can watch and interfere
+	maxBody           = 4 << 10
+	requestsPerMinute = 240
+	sandboxesPerHour  = 20
+	campaignsPerHour  = 20
+	runningPerSandbox = 2
+	tickBudget        = 1 // one action per tick, so a visitor can watch and interfere
 )
 
 type server struct{ Config }
