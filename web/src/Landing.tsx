@@ -171,7 +171,10 @@ export function Landing() {
           <div className="wrap wide">
             <HeroDemo />
           </div>
-          <p className="stack mono">Go · MongoDB Atlas · Vector Search · Claude · Vercel</p>
+          <p className="stack mono">
+            Go · Vector Search · Idempotency &amp; Exactly-Once Semantics · Distributed Tracing · MongoDB
+            Atlas · Vercel
+          </p>
         </section>
 
         <section className="wrap section" id="how">
