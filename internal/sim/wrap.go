@@ -100,7 +100,7 @@ type adapter struct {
 	lease   time.Duration
 	effects *[]effect
 	// isWrite says which operations change the world; reads may repeat freely.
-	isWrite func(op string) bool
+	isWrite func(adapter, op string) bool
 }
 
 func (ad adapter) Prepare(ctx context.Context, a ledger.Action) (engine.Payload, error) {
@@ -133,7 +133,7 @@ func (ad adapter) Execute(ctx context.Context, actionID string, p engine.Payload
 		return r, err
 	}
 	a, _ := ad.ledger.Action(ctx, actionID)
-	if !ad.isWrite(a.Operation) {
+	if !ad.isWrite(a.Adapter, a.Operation) {
 		return r, nil
 	}
 	w := ad.s.current.id
