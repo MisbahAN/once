@@ -1,0 +1,28 @@
+name: attribution
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  no-ai-attribution:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Reject trailers and AI attribution
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # Any git trailer (Co-authored-by, Signed-off-by, ...) or AI attribution.
+          pattern='^[A-Za-z-]+-by:|Claude-Session|Generated (with|by) \[?Claude|claude\.ai/code'
+          if { git log --format=%B "$BASE_SHA..$HEAD_SHA"; printf '%s\n' "$PR_BODY"; } | grep -Eiq "$pattern"; then
+            echo "::error::Trailer or AI attribution found in a commit or the PR body. Remove it."
+            exit 1
+          fi
