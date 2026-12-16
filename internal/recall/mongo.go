@@ -11,7 +11,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
-const vectorIndex = "experience_vector"
+const vectorIndex = "experience_vector_v2" // bump when the definition changes; Atlas keeps the old one otherwise
 
 // Mongo is an Index backed by Atlas Vector Search, filtered to verified experiences.
 type Mongo struct{ coll *mongo.Collection }
@@ -28,12 +28,19 @@ func (m *Mongo) EnsureIndexes(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("source index: %w", err)
 	}
+	_, err = m.coll.Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys: bson.D{{Key: "expiresAt", Value: 1}}, Options: options.Index().SetExpireAfterSeconds(0),
+	})
+	if err != nil {
+		return fmt.Errorf("ttl index: %w", err)
+	}
 	if ready, err := m.vectorReady(ctx); err != nil || ready {
 		return err
 	}
 	def := bson.D{{Key: "fields", Value: bson.A{
 		bson.D{{Key: "type", Value: "vector"}, {Key: "path", Value: "embedding"}, {Key: "numDimensions", Value: Dims}, {Key: "similarity", Value: "cosine"}},
 		bson.D{{Key: "type", Value: "filter"}, {Key: "path", Value: "verified"}},
+		bson.D{{Key: "type", Value: "filter"}, {Key: "path", Value: "sandbox"}},
 	}}}
 	opts := options.SearchIndexes().SetName(vectorIndex).SetType("vectorSearch")
 	if _, err := m.coll.SearchIndexes().CreateOne(ctx, mongo.SearchIndexModel{Definition: def, Options: opts}); err != nil {
@@ -70,12 +77,12 @@ func (m *Mongo) vectorReady(ctx context.Context) (bool, error) {
 }
 
 // Search implements Index.
-func (m *Mongo) Search(ctx context.Context, vec []float64, k int) ([]Hit, error) {
+func (m *Mongo) Search(ctx context.Context, sandbox string, vec []float64, k int) ([]Hit, error) {
 	pipeline := mongo.Pipeline{
 		{{Key: "$vectorSearch", Value: bson.D{
 			{Key: "index", Value: vectorIndex}, {Key: "path", Value: "embedding"}, {Key: "queryVector", Value: vec},
 			{Key: "numCandidates", Value: 20 * k}, {Key: "limit", Value: k},
-			{Key: "filter", Value: bson.D{{Key: "verified", Value: true}}},
+			{Key: "filter", Value: bson.D{{Key: "verified", Value: true}, {Key: "sandbox", Value: bson.D{{Key: "$in", Value: bson.A{"", sandbox}}}}}},
 		}}},
 		{{Key: "$set", Value: bson.D{{Key: "score", Value: bson.D{{Key: "$meta", Value: "vectorSearchScore"}}}}}},
 	}

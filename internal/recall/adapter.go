@@ -15,10 +15,13 @@ import (
 const MinScore = 0.8
 
 // Adapter exposes recall to playbooks: search and draft read, promote remembers.
+// Promoted fixes belong to Sandbox and expire with it.
 type Adapter struct {
 	Index    Index
 	Embedder Embedder
 	Now      func() time.Time
+	Sandbox  string
+	TTL      time.Duration // zero keeps promoted fixes forever
 }
 
 var required = map[string][]string{
@@ -62,7 +65,7 @@ func (x Adapter) Execute(ctx context.Context, id string, p engine.Payload) (engi
 		if err != nil {
 			return nil, fmt.Errorf("embed query: %w", err)
 		}
-		hits, err := x.Index.Search(ctx, vec, 3)
+		hits, err := x.Index.Search(ctx, x.Sandbox, vec, 3)
 		if err != nil {
 			return nil, err
 		}
@@ -115,10 +118,14 @@ func (x Adapter) OnVerified(ctx context.Context, a ledger.Action, p engine.Paylo
 	if err != nil {
 		return fmt.Errorf("embed problem: %w", err)
 	}
-	return x.Index.Put(ctx, Experience{
+	e := Experience{
 		ID: experienceID(a.ID), Problem: str(p, "problem"), Patch: str(p, "patch"), Repo: str(p, "repo"),
-		Source: a.ID, Verified: true, Embedding: vec, CreatedAt: x.Now(),
-	})
+		Source: a.ID, Sandbox: x.Sandbox, Verified: true, Embedding: vec, CreatedAt: x.Now(),
+	}
+	if x.TTL > 0 {
+		e.ExpiresAt = e.CreatedAt.Add(x.TTL)
+	}
+	return x.Index.Put(ctx, e)
 }
 
 func experienceID(actionID string) string { return "exp_" + strings.TrimPrefix(actionID, "act_") }
