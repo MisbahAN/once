@@ -29,6 +29,7 @@ type Action struct {
 	Adapter     string    `bson:"adapter" json:"adapter"`
 	Operation   string    `bson:"operation" json:"operation"`
 	Inputs      Doc       `bson:"inputs,omitempty" json:"inputs,omitempty"`
+	OnUnknown   string    `bson:"onUnknown,omitempty" json:"onUnknown,omitempty"`
 	State       State     `bson:"state" json:"state"`
 	Result      Doc       `bson:"result,omitempty" json:"result,omitempty"`
 	Observed    Doc       `bson:"observed,omitempty" json:"observed,omitempty"`
