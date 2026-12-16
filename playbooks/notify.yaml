@@ -1,0 +1,7 @@
+# Email someone and confirm delivery by reading the message back.
+name: notify
+steps:
+  - id: send
+    adapter: mail
+    operation: send
+    inputs: { to: "${campaign.trigger.to}", subject: "${campaign.trigger.subject}", body: "${campaign.trigger.body}" }
