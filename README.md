@@ -4,7 +4,7 @@ A recovery agent that finishes the job exactly once, even if it crashes halfway.
 
 When an AWS key leaks, the fix has many steps. You find every repo that uses the key, create a new key, update each repo's secret, check that no repo started using the old key in the meantime, revoke it and tell the owner. A script that dies halfway leaves a mess, and a script that retries blindly makes a second key or sends a second email. once runs each step as an action in a MongoDB ledger. It writes the action down before touching the world and checks the result independently afterwards. A worker killed at any point is replaced, and the replacement finishes the job without repeating a write.
 
-**Live demo:** [once-sandy.vercel.app](https://once-sandy.vercel.app). Start a leak, kill the worker mid-write, add a repo late and watch it recover. Then run the naive script with the same chaos and compare.
+**Live demo:** [exactlyonce.vercel.app](https://exactlyonce.vercel.app). Start a leak, kill the worker mid-write, add a repo late and watch it recover. Then run the naive script with the same chaos and compare.
 
 ![The demo after a killed worker and a late repo](docs/img/demo.png)
 

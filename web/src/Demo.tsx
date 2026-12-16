@@ -1,251 +1,115 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  type Action,
-  type Campaign,
-  call,
-  type Event,
-  type NaiveResult,
-  type Retro,
-  type Step,
-  type Tick,
-  type World,
-} from "./api";
+import { useState } from "react";
+import { outcome } from "./HeroDemo";
 import { Nav } from "./Landing";
-import { LogLines } from "./Terminal";
+import { Frame, Icon, Log, Pipeline, Status, toLines } from "./parts";
+import { type Playbook, useCampaign } from "./useCampaign";
 
-type View = { campaign: Campaign; actions: Action[] | null; events: Event[] };
-
-const tickEvery = 1000;
-
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const playbooks: { id: Playbook; label: string }[] = [
+  { id: "rotate", label: "Rotate a leaked key" },
+  { id: "fix", label: "Fix a broken build" },
+];
 
 export function Demo() {
-  const [playbook, setPlaybook] = useState<"rotate" | "fix">("rotate");
-  const [steps, setSteps] = useState<Step[]>([]);
-  const [campaign, setCampaign] = useState<Campaign | null>(null);
-  const [actions, setActions] = useState<Action[]>([]);
-  const [events, setEvents] = useState<Event[]>([]);
-  const [world, setWorld] = useState<World | null>(null);
-  const [retro, setRetro] = useState<Retro | null>(null);
-  const [naive, setNaive] = useState<NaiveResult | null>(null);
+  const [playbook, setPlaybook] = useState<Playbook>("rotate");
+  const c = useCampaign(playbook);
   const [selected, setSelected] = useState<string | null>(null);
-  const [error, setError] = useState("");
-  const fail = useCallback((e: unknown) => setError(message(e)), []);
-  const [busy, setBusy] = useState(false);
-  const since = useRef(0);
-  const chaos = useRef({ kill: false, late: false });
-  const start = campaign ? Date.parse(campaign.createdAt) : 0;
-  const running = campaign?.status === "running";
-
-  useEffect(() => {
-    call<{ steps: Step[] }>("GET", `/api/playbooks/${playbook}`)
-      .then((p) => setSteps(p.steps))
-      .catch(fail);
-  }, [playbook, fail]);
-
-  useEffect(() => {
-    call<{ world: World }>("GET", "/api/sandbox")
-      .then((s) => setWorld(s.world))
-      .catch(fail);
-  }, [fail]);
-
-  const refresh = useCallback(async (id: string) => {
-    const v = await call<View>("GET", `/api/campaigns/${id}?since=${since.current}`);
-    setCampaign(v.campaign);
-    setActions(v.actions ?? []);
-    if (v.events.length > 0) {
-      const last = v.events[v.events.length - 1];
-      if (last) since.current = Date.parse(last.at);
-      setEvents((old) => [...old, ...v.events]);
-    }
-    const s = await call<{ world: World }>("GET", "/api/sandbox");
-    setWorld(s.world);
-    if (v.campaign.status !== "running") setRetro(await call<Retro>("GET", `/api/campaigns/${id}/retro`));
-  }, []);
-
-  // Each tick is one short-lived worker. The browser is the clock; the ledger is the truth.
-  useEffect(() => {
-    if (!campaign || !running) return;
-    const id = campaign.id;
-    let stop = false;
-    const timer = setInterval(async () => {
-      if (stop) return;
-      try {
-        await call<Tick>("POST", `/api/campaigns/${id}/tick`);
-        await refresh(id);
-      } catch (e) {
-        fail(e);
-      }
-    }, tickEvery);
-    return () => {
-      stop = true;
-      clearInterval(timer);
-    };
-  }, [campaign, running, refresh, fail]);
-
-  const startLeak = async () => {
-    setBusy(true);
-    setError("");
-    setEvents([]);
-    setRetro(null);
-    setNaive(null);
-    setSelected(null);
-    since.current = 0;
-    chaos.current = { kill: false, late: false };
-    try {
-      await call("POST", "/api/sandbox/reset");
-      const { id } = await call<{ id: string }>("POST", "/api/campaigns", { playbook });
-      await refresh(id);
-    } catch (e) {
-      fail(e);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const arm = async (kind: "kill_worker" | "rename_field" | "late_repo") => {
-    if (!campaign) return;
-    if (kind === "kill_worker") chaos.current.kill = true;
-    if (kind === "late_repo") chaos.current.late = true;
-    try {
-      await call("POST", `/api/campaigns/${campaign.id}/chaos`, { kind });
-    } catch (e) {
-      fail(e);
-    }
-  };
-
-  const runNaive = async () => {
-    try {
-      setNaive(
-        await call<NaiveResult>("POST", "/api/naive", {
-          kill: chaos.current.kill,
-          lateRepo: chaos.current.late,
-        }),
-      );
-    } catch (e) {
-      fail(e);
-    }
-  };
-
-  const stepState = (id: string) => {
-    const acts = actions.filter((a) => a.stepId === id);
-    if (acts.length === 0) return "";
-    for (const s of ["failed", "unknown", "sent", "receipt", "intended"] as const) {
-      if (acts.some((a) => a.state === s)) return s;
-    }
-    return "verified";
-  };
-
-  const picked = actions.find((a) => a.id === selected);
-  const effects = (world?.effects ?? []).filter((e) => e.actionId === selected);
+  const start = c.campaign ? Date.parse(c.campaign.createdAt) : 0;
+  const picked = c.actions.find((a) => a.id === selected);
+  const effects = (c.world?.effects ?? []).filter((e) => e.actionId === selected);
+  const o = outcome(c.world);
 
   return (
     <>
       <Nav />
-      <main className="wrap" id="main">
-        <div className="demo-head">
+      <main id="main" className="wrap app">
+        <div className="app-head">
           <div>
-            <h1>Break it yourself</h1>
-            <p className="small">
-              Your own simulated AWS account, repos and mailbox. Nothing real is touched, and it expires in 24
-              hours.
+            <p className="kicker">Live demo</p>
+            <h1>Break it yourself.</h1>
+            <p className="lede">
+              Your own sandboxed AWS account, repos and mailbox. Start a campaign, then break it while it
+              runs.
             </p>
           </div>
-          <div className="toolbar" role="toolbar" aria-label="Demo controls">
-            <label className="small">
-              Playbook{" "}
-              <select
-                value={playbook}
-                disabled={running}
-                onChange={(e) => setPlaybook(e.target.value as "rotate" | "fix")}
+        </div>
+
+        <div className="toolbar" role="toolbar" aria-label="Demo controls">
+          <fieldset className="segmented">
+            <legend className="sr-only">Playbook</legend>
+            {playbooks.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                aria-pressed={p.id === playbook}
+                disabled={c.running}
+                onClick={() => setPlaybook(p.id)}
               >
-                <option value="rotate">rotate a leaked key</option>
-                <option value="fix">fix a broken build</option>
-              </select>
-            </label>
-            <button type="button" className="btn" onClick={startLeak} disabled={busy || running}>
-              {playbook === "rotate" ? "Start leak" : "Break the build"}
-            </button>
+                {p.label}
+              </button>
+            ))}
+          </fieldset>
+          <button type="button" className="btn primary" onClick={c.start} disabled={c.busy || c.running}>
+            <Icon name="play" /> {playbook === "rotate" ? "Start leak" : "Break the build"}
+          </button>
+          <span className="divider" aria-hidden="true" />
+          <span className="muted small">Chaos</span>
+          <button
+            type="button"
+            className="btn danger"
+            onClick={() => c.arm("kill_worker")}
+            disabled={!c.running || c.armed.includes("kill_worker")}
+          >
+            <Icon name="kill" /> Kill worker
+          </button>
+          {playbook === "rotate" ? (
             <button
               type="button"
-              className="btn ghost"
-              onClick={() => arm("kill_worker")}
-              disabled={!running}
+              className="btn"
+              onClick={() => c.arm("late_repo")}
+              disabled={!c.running || c.armed.includes("late_repo")}
             >
-              Kill worker
+              <Icon name="plus" /> Add late repo
             </button>
-            {playbook === "fix" ? (
-              <button
-                type="button"
-                className="btn ghost"
-                onClick={() => arm("rename_field")}
-                disabled={!running}
-              >
-                Rename field
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="btn ghost"
-                onClick={() => arm("late_repo")}
-                disabled={!running}
-              >
-                Add late repo
-              </button>
-            )}
-            <button type="button" className="btn ghost" onClick={runNaive} disabled={playbook !== "rotate"}>
-              Run naive
+          ) : (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => c.arm("rename_field")}
+              disabled={!c.running || c.armed.includes("rename_field")}
+            >
+              <Icon name="swap" /> Rename field
             </button>
-          </div>
+          )}
+          <span className="spacer" />
+          <Status status={c.campaign?.status} id={c.campaign?.id} />
         </div>
-        {error && (
+        {c.error && (
           <p className="error" role="alert">
-            {error}
+            {c.error}
           </p>
         )}
 
-        <div className="card" style={{ marginBottom: 16 }}>
-          <h2>Playbook: {playbook}</h2>
-          <div className="dag">
-            {steps.map((s, i) => (
-              <span key={s.id} style={{ display: "contents" }}>
-                {i > 0 && (
-                  <span className="arrow" aria-hidden="true">
-                    →
-                  </span>
-                )}
-                <span className={`node state-${stepState(s.id)}`} title={`${s.adapter}.${s.operation}`}>
-                  {s.id}
-                  {s.fanOut ? " ×n" : ""}
-                </span>
-              </span>
-            ))}
+        <Frame title={`playbook · ${playbook}`} className="mb">
+          <div className="pipeline-wrap">
+            <Pipeline steps={c.steps} actions={c.actions} done={!!c.campaign && !c.running} />
           </div>
-        </div>
+        </Frame>
 
-        <div className="grid">
-          <div className="card">
-            <h2>
-              Actions{" "}
-              {campaign && (
-                <span className="pill small">
-                  {campaign.id} · {campaign.status}
-                </span>
-              )}
-            </h2>
+        <div className="grid-2 mb">
+          <Frame title="Ledger" right={<span className="muted mono">{c.actions.length} actions</span>}>
             <div className="scroll">
-              <table>
+              <table className="table">
                 <thead>
                   <tr>
                     <th>action</th>
                     <th>step</th>
                     <th>state</th>
                     <th>tries</th>
-                    <th>lease</th>
+                    <th>worker</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {actions.map((a) => (
+                  {c.actions.map((a) => (
                     <tr
                       key={a.id}
                       className="row"
@@ -254,61 +118,80 @@ export function Demo() {
                       onClick={() => setSelected(a.id)}
                       onKeyDown={(e) => e.key === "Enter" && setSelected(a.id)}
                     >
-                      <td>{a.id}</td>
+                      <td className="mono">{a.id}</td>
                       <td>
                         {a.stepId}
-                        {a.itemKey ? `[${a.itemKey}]` : ""}
+                        {a.itemKey ? <span className="muted">[{a.itemKey}]</span> : null}
                       </td>
-                      <td className={`state-${a.state}`}>{a.state}</td>
-                      <td>{a.attempts}</td>
-                      <td>{a.leaseHolder ?? ""}</td>
+                      <td>
+                        <span className={`state s-${a.state}`}>{a.state}</span>
+                      </td>
+                      <td className="mono">{a.attempts}</td>
+                      <td className="mono muted">{a.leaseHolder ?? ""}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+              {c.actions.length === 0 && <p className="empty">Start a campaign to fill the ledger.</p>}
             </div>
-            {actions.length === 0 && <p className="small">Start a campaign to see its actions.</p>}
-          </div>
-
-          <div className="terminal">
-            <header>
-              <i />
-              <i />
-              <i />
-              <span>events</span>
-            </header>
-            <ol aria-live="polite">
-              <LogLines
-                lines={events.map((e) => ({ at: Date.parse(e.at), worker: e.worker, text: e.text }))}
-                start={start}
-              />
-            </ol>
-          </div>
+          </Frame>
+          <Frame title="Events" right={<span className="muted mono">one worker per second</span>}>
+            <Log lines={toLines(c.events)} start={start} empty="Events from each worker appear here." />
+          </Frame>
         </div>
 
-        <div className="grid">
-          <div className="card">
-            <h2>Proof</h2>
+        <div className="grid-3 mb">
+          <Frame title="World">
+            <dl className="kv">
+              <div>
+                <dt>active keys</dt>
+                <dd>{o.active}</dd>
+              </div>
+              <div>
+                <dt>revoked keys</dt>
+                <dd>{o.revoked}</dd>
+              </div>
+              <div>
+                <dt>repos</dt>
+                <dd>{(c.world?.repos ?? []).map((r) => r.name).join(", ") || "—"}</dd>
+              </div>
+              <div>
+                <dt>CI result field</dt>
+                <dd>{c.world?.ciField ?? "—"}</dd>
+              </div>
+              <div>
+                <dt>mail sent</dt>
+                <dd>{o.mail}</dd>
+              </div>
+              <div>
+                <dt>duplicate writes</dt>
+                <dd className={o.duplicates === 0 ? "good" : "bad"}>{o.duplicates}</dd>
+              </div>
+            </dl>
+          </Frame>
+
+          <Frame title="Proof">
             {picked ? (
-              <>
-                <p className="small">
-                  {picked.adapter}.{picked.operation}: every move this action made, and every write in the
-                  world that carries its ID. A write that landed twice would show twice.
+              <div className="proof">
+                <p className="muted small">
+                  <span className="mono">
+                    {picked.adapter}.{picked.operation}
+                  </span>{" "}
+                  — every move, and every write in the world stamped with its ID.
                 </p>
-                <table>
-                  <tbody>
-                    {(picked.history ?? []).map((m) => (
-                      <tr key={`${m.at}-${m.from}-${m.to}`}>
-                        <td>
-                          {m.from} → {m.to}
-                        </td>
-                        <td>{m.worker}</td>
-                        <td>{m.reason}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                <h3 className="small">Writes with this ID ({effects.length})</h3>
+                <ol className="moves">
+                  {(picked.history ?? []).map((m) => (
+                    <li key={`${m.at}-${m.from}-${m.to}`}>
+                      <span className="mono">
+                        {m.from} → {m.to}
+                      </span>
+                      <span className="muted">{m.reason}</span>
+                    </li>
+                  ))}
+                </ol>
+                <p className="small">
+                  <b>Writes with this ID ({effects.length})</b>
+                </p>
                 <ul className="mono small">
                   {effects.map((e) => (
                     <li key={`${e.at}-${e.target}`}>
@@ -316,101 +199,100 @@ export function Demo() {
                     </li>
                   ))}
                 </ul>
-              </>
+              </div>
             ) : (
-              <p className="small">Pick an action to see its history and the writes it caused.</p>
+              <p className="empty">
+                Pick an action in the ledger to see its history and the writes it caused.
+              </p>
             )}
-          </div>
+          </Frame>
 
-          <div className="card">
-            <h2>World</h2>
-            {world && (
-              <ul className="mono small">
-                {(world.users ?? []).map((u) => (
-                  <li key={u.name}>
-                    {u.name}: {u.keys.filter((k) => !k.deleted).length} active key(s),{" "}
-                    {u.keys.filter((k) => k.deleted).length} revoked
-                  </li>
-                ))}
-                <li>repos: {(world.repos ?? []).map((r) => r.name).join(", ")}</li>
-                <li>CI result field: {world.ciField}</li>
-                <li>mail sent: {world.mailbox?.length ?? 0}</li>
-              </ul>
-            )}
-            {naive && (
-              <>
-                <h3>Naive script, same chaos</h3>
-                <p className="small">
-                  {naive.calls} calls, {naive.writes} writes, {naive.restarts} restart(s)
+          <Frame title="Naive script, same chaos">
+            {c.naive ? (
+              <div className="naive">
+                <p className="muted small mono">
+                  {c.naive.calls} calls · {c.naive.writes} writes · {c.naive.restarts} restart(s)
                 </p>
-                <ul className="small">
-                  {!naive.problems?.length ? (
-                    <li>No problems this time.</li>
-                  ) : (
-                    naive.problems.map((p) => (
-                      <li key={p} className="error">
-                        {p}
+                {c.naive.problems?.length ? (
+                  <ul>
+                    {c.naive.problems.map((p) => (
+                      <li key={p} className="bad">
+                        <Icon name="cross" /> {p}
                       </li>
-                    ))
-                  )}
-                </ul>
-              </>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="good">No problems this time.</p>
+                )}
+              </div>
+            ) : (
+              <p className="empty">A plain retrying script, run with the chaos you armed.</p>
             )}
-          </div>
+            <div className="frame-foot">
+              <button type="button" className="btn" onClick={c.runNaive} disabled={playbook !== "rotate"}>
+                Run naive
+              </button>
+            </div>
+          </Frame>
         </div>
 
-        {retro && (
-          <div className="card" style={{ marginBottom: 48 }}>
-            <h2>Retro</h2>
-            {retro.source === "recorded" && <p className="label">recorded model response</p>}
-            {retro.note && <p className="small">{retro.note}</p>}
-            {retro.summary && <p>{retro.summary}</p>}
-            <ul className="claims">
-              {(retro.claims ?? []).map((c) => (
-                <li key={c.text}>
-                  <span className={`badge ${c.supported ? "ok" : "bad"}`}>
-                    {c.supported ? "supported" : "unsupported"}
-                  </span>
-                  {c.text} <span className="mono small">{c.actions.join(" ")}</span>
-                  {c.problem && <span className="small error"> ({c.problem})</span>}
-                </li>
-              ))}
-            </ul>
-            <h3 className="small">Ledger facts</h3>
-            <div className="scroll">
-              <table>
-                <thead>
-                  <tr>
-                    <th>action</th>
-                    <th>step</th>
-                    <th>state</th>
-                    <th>what happened</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(retro.facts ?? []).map((f) => (
-                    <tr key={f.action}>
-                      <td>{f.action}</td>
-                      <td>
-                        {f.step}
-                        {f.item ? `[${f.item}]` : ""}
-                      </td>
-                      <td className={`state-${f.state}`}>{f.state}</td>
-                      <td style={{ whiteSpace: "normal" }}>
-                        {[
-                          f.recovered && "taken over after its worker died",
-                          f.change && `adapted: ${JSON.stringify(f.change)}`,
-                          (f.moves ?? []).join(" → "),
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+        {c.retro && (
+          <Frame
+            title="Retro"
+            right={
+              c.retro.source === "recorded" ? (
+                <span className="badge warn">recorded model response</span>
+              ) : null
+            }
+            className="mb retro"
+          >
+            <div className="retro-body">
+              {c.retro.note && <p className="muted">{c.retro.note}</p>}
+              {c.retro.summary && <p className="summary">{c.retro.summary}</p>}
+              <ul className="claims">
+                {(c.retro.claims ?? []).map((cl) => (
+                  <li key={cl.text}>
+                    <span className={`badge ${cl.supported ? "ok" : "bad"}`}>
+                      <Icon name={cl.supported ? "check" : "cross"} size={12} />
+                      {cl.supported ? "supported" : "unsupported"}
+                    </span>
+                    <span>
+                      {cl.text} <span className="mono muted small">{cl.actions.join(" ")}</span>
+                      {cl.problem && <span className="bad small"> ({cl.problem})</span>}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <details className="facts">
+                <summary>Ledger facts the model was given</summary>
+                <table className="table">
+                  <tbody>
+                    {(c.retro.facts ?? []).map((f) => (
+                      <tr key={f.action}>
+                        <td className="mono">{f.action}</td>
+                        <td>
+                          {f.step}
+                          {f.item ? `[${f.item}]` : ""}
+                        </td>
+                        <td>
+                          <span className={`state s-${f.state}`}>{f.state}</span>
+                        </td>
+                        <td className="wrapcell muted">
+                          {[
+                            f.recovered && "taken over after its worker died",
+                            f.change && `adapted: ${JSON.stringify(f.change)}`,
+                            (f.moves ?? []).join(" → "),
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </details>
             </div>
-          </div>
+          </Frame>
         )}
       </main>
     </>
