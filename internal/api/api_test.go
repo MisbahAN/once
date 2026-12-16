@@ -237,6 +237,19 @@ func TestValidation(t *testing.T) {
 	}
 }
 
+func TestCampaignsPerHour(t *testing.T) {
+	e := newEnv(t)
+	v := e.visitor()
+	for range campaignsPerHour {
+		e.runToEnd(v, e.start(v, "rotate"))
+	}
+	if code := e.do(v, "POST", "/api/campaigns", map[string]string{"playbook": "rotate"}, nil); code != http.StatusTooManyRequests {
+		t.Fatalf("campaign past the hourly cap: %d", code)
+	}
+	e.now = e.now.Add(time.Hour)
+	e.start(v, "rotate")
+}
+
 func TestRateLimit(t *testing.T) {
 	e := newEnv(t)
 	v := e.visitor()
